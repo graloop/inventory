@@ -1,4 +1,5 @@
 import os
+import shutil
 import tempfile
 
 # Configure the app before it's imported: settings and the engine are read at
@@ -9,6 +10,7 @@ os.environ["DATA_DIR"] = _TMP_DIR
 import pytest
 from fastapi.testclient import TestClient
 
+from app import models, storage  # noqa: F401  (models: so create_all() knows the tables)
 from app.database import Base, engine
 from app.main import app
 
@@ -17,6 +19,7 @@ from app.main import app
 def fresh_data():
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
+    shutil.rmtree(storage.PHOTOS_DIR, ignore_errors=True)
     yield
 
 

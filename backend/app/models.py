@@ -1,0 +1,130 @@
+# The database tables: devices, their boards and the boards' parts, supplies, bags and photos.
+
+from datetime import UTC, datetime
+
+from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from .database import Base
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+class AppState(Base):
+    """Small things to remember between restarts."""
+
+    __tablename__ = "app_state"
+
+    key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    value: Mapped[dict] = mapped_column(JSON)
+
+
+class Device(Base):
+    __tablename__ = "devices"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))  # e.g. "Ender 3"
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+    boards: Mapped[list["Board"]] = relationship(back_populates="device", passive_deletes=True)
+
+
+class Bag(Base):
+    __tablename__ = "bags"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # What is written on the bag: B1, B2... UNIQUE so two bags never share a label.
+    label: Mapped[str] = mapped_column(String(40), unique=True)
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+
+class Board(Base):
+    __tablename__ = "boards"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), index=True)
+    bag_id: Mapped[int | None] = mapped_column(ForeignKey("bags.id", ondelete="SET NULL"), index=True)
+    name: Mapped[str] = mapped_column(String(100))  # e.g. "Mainboard"
+    notes: Mapped[str | None] = mapped_column(Text)
+    # Empty until Claude has read the photos: that is what "unread" means.
+    read_at: Mapped[datetime | None] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
+
+    device: Mapped[Device | None] = relationship(back_populates="boards")
+    parts: Mapped[list["Part"]] = relationship(back_populates="board", passive_deletes=True)
+    photos: Mapped[list["Photo"]] = relationship(
+        back_populates="board", foreign_keys="Photo.board_id", passive_deletes=True
+    )
+
+    @property
+    def unread(self) -> bool:
+        return self.read_at is None
+
+
+class Supply(Base):
+    __tablename__ = "supplies"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20), default="other")
+    spec: Mapped[str | None] = mapped_column(String(200))  # e.g. "M3 x 8 socket head, steel"
+    qty: Mapped[int | None] = mapped_column(Integer)  # for things I count
+    amount: Mapped[str | None] = mapped_column(String(4))  # few | some | lots, for things I don't
+    bag_id: Mapped[int | None] = mapped_column(ForeignKey("bags.id", ondelete="SET NULL"), index=True)
+    notes: Mapped[str | None] = mapped_column(Text)
+    needs_review: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
+
+    photos: Mapped[list["Photo"]] = relationship(
+        back_populates="supply", foreign_keys="Photo.supply_id", passive_deletes=True
+    )
+
+    @property
+    def unread(self) -> bool:
+        return not self.spec
+
+
+class Photo(Base):
+    """One of three owners: a board, a supply or a bag (the bag's own photo)."""
+
+    __tablename__ = "photos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    board_id: Mapped[int | None] = mapped_column(ForeignKey("boards.id", ondelete="CASCADE"), index=True)
+    supply_id: Mapped[int | None] = mapped_column(ForeignKey("supplies.id", ondelete="CASCADE"), index=True)
+    bag_id: Mapped[int | None] = mapped_column(ForeignKey("bags.id", ondelete="SET NULL"), index=True)
+    file_name: Mapped[str] = mapped_column(String(100))  # a file name inside photos/
+    # UNIQUE lets the database itself refuse the same photo twice.
+    sha256: Mapped[str] = mapped_column(String(64), unique=True)
+    width: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+    board: Mapped[Board | None] = relationship(back_populates="photos", foreign_keys=[board_id])
+    supply: Mapped[Supply | None] = relationship(back_populates="photos", foreign_keys=[supply_id])
+
+
+class Part(Base):
+    __tablename__ = "parts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    board_id: Mapped[int] = mapped_column(ForeignKey("boards.id", ondelete="CASCADE"), index=True)
+    designator: Mapped[str | None] = mapped_column(String(20))  # printed on the board, e.g. U3
+    marking: Mapped[str | None] = mapped_column(String(100))  # the text on the part, as printed
+    part_number: Mapped[str | None] = mapped_column(String(100))  # what Claude decoded it as
+    kind: Mapped[str] = mapped_column(String(20), default="other")
+    description: Mapped[str | None] = mapped_column(String(200))
+    qty: Mapped[int] = mapped_column(Integer, default=1)
+    qty_used: Mapped[int] = mapped_column(Integer, default=0)
+    needs_review: Mapped[bool] = mapped_column(default=False)
+    # Where it was seen. Deleting the photo keeps the part.
+    photo_id: Mapped[int | None] = mapped_column(ForeignKey("photos.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
+
+    board: Mapped[Board] = relationship(back_populates="parts")

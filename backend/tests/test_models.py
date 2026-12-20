@@ -1,0 +1,90 @@
+# The tables' rules (what happens on delete, what must be unique) and the photo checks.
+
+import io
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+from PIL import Image
+from sqlalchemy.exc import IntegrityError
+
+from app import models, storage
+from app.database import SessionLocal
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture
+def db():
+    with SessionLocal() as session:
+        yield session
+
+
+def test_deleting_a_device_keeps_its_boards(db):
+    device = models.Device(name="Ender 3")
+    board = models.Board(name="Mainboard", device=device)
+    db.add(board)
+    db.commit()
+    db.delete(device)
+    db.commit()
+    db.refresh(board)
+    assert board.device_id is None
+
+
+def test_deleting_a_board_deletes_its_parts_and_photo_rows(db):
+    board = models.Board(name="Mainboard")
+    db.add(board)
+    db.flush()
+    db.add_all(
+        [
+            models.Part(board_id=board.id, marking="FAKE123"),
+            models.Photo(board_id=board.id, file_name="a.jpg", sha256="a" * 64, width=1, height=1),
+        ]
+    )
+    db.commit()
+    db.delete(board)
+    db.commit()
+    assert db.query(models.Part).count() == 0
+    assert db.query(models.Photo).count() == 0
+
+
+def test_bag_labels_are_unique(db):
+    db.add(models.Bag(label="B1"))
+    db.commit()
+    db.add(models.Bag(label="B1"))
+    with pytest.raises(IntegrityError):
+        db.commit()
+
+
+def test_board_is_unread_until_read_at(db):
+    board = models.Board(name="Mainboard")
+    assert board.unread
+    board.read_at = datetime.now(UTC)
+    assert not board.unread
+
+
+def test_supply_is_unread_until_it_has_a_spec():
+    assert models.Supply(kind="screw").unread
+    assert not models.Supply(kind="screw", spec="M3 x 8 socket head").unread
+
+
+def test_storage_refuses_a_pdf():
+    with pytest.raises(storage.FileRejected, match="This file isn't an image."):
+        storage.check_file(b"%PDF-1.4 fake")
+
+
+@pytest.mark.parametrize(
+    ("name", "extension"), [("fake-board.jpg", ".jpg"), ("fake-board.png", ".png"), ("fake-board.heic", ".heic")]
+)
+def test_storage_accepts_the_fake_photos(name, extension):
+    assert storage.check_file((FIXTURES / name).read_bytes()).extension == extension
+
+
+def test_thumbnail_is_at_most_480px():
+    data = (FIXTURES / "fake-board.heic").read_bytes()
+    name = storage.save_file(data, ".heic")
+    assert storage.image_size(data) == (1200, 900)
+    thumb = Image.open(io.BytesIO(storage.as_jpeg(name, max_side=480)))
+    assert thumb.format == "JPEG"
+    assert max(thumb.size) == 480
+    assert max(Image.open(io.BytesIO(storage.as_jpeg(name))).size) == 1200
