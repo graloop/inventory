@@ -221,7 +221,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 .btn-danger { background: var(--danger); }
 .btn-danger:hover { background: var(--danger-hover); }
 /* A delete button waiting for its second click. */
-.confirming { background: var(--danger); color: #fff; border-color: var(--danger); }
+/* Its question can be long ("Click again: its 3 boards move..."): it wraps instead of running off a phone. */
+.confirming { background: var(--danger); color: #fff; border-color: var(--danger); white-space: normal; text-align: center; }
 .confirming:hover { background: var(--danger-hover); }
 
 .btn-link {
@@ -281,6 +282,26 @@ textarea { resize: vertical; line-height: 1.4; }
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+/* Pieces the screens share (js/core/widgets.js). */
+#view > * + * { margin-top: 14px; }
+.screen-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
+.screen-head h2 { overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.field { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 0; }
+.field-check { display: flex; align-items: center; gap: 8px; min-height: 42px; color: var(--text); font-size: 0.9rem; }
+.picker, .photo-chooser { display: flex; flex-direction: column; gap: 8px; }
+.results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.badge {
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid var(--review-border);
+  border-radius: 999px;
+  background: var(--review);
+  color: var(--text);
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
 @media (max-width: 600px) {

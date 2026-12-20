@@ -1,0 +1,35 @@
+/* One board: its photos, and its parts (a group of fields per part, so it works on a phone). */
+
+.photos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.photos li { display: flex; flex-direction: column; gap: 6px; max-width: 760px; }
+.photos img { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--border); }
+.photos button { align-self: flex-start; }
+
+.parts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.parts-section h3, .panel h3 { margin: 0 0 8px; font-size: 0.95rem; }
+fieldset.part {
+  min-width: 0;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}
+.part legend { padding: 0 6px; color: var(--muted); font-size: 0.85rem; }
+.part > button { margin-top: 8px; }
+
+/* Two columns on a phone, four on a wide screen. A part that needs review is amber. */
+.part-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+.part-fields.review { background: var(--review); border-color: var(--review-border); }
+.part-fields > :nth-child(5), .part-fields > :nth-child(8) { grid-column: 1 / -1; }
+@media (min-width: 700px) {
+  .part-fields { grid-template-columns: repeat(4, 1fr); }
+  .part-fields > :nth-child(5) { grid-column: span 2; }
+}

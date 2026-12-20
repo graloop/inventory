@@ -49,7 +49,8 @@ export function start() {
 document.addEventListener("click", (e) => {
   const link = e.target.closest("a[href^='/']");
   if (!link || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  if (link.target === "_blank") return;
+  // A photo's address opens the image itself, it isn't a screen.
+  if (link.target === "_blank" || link.getAttribute("href").startsWith("/api/")) return;
   e.preventDefault();
   go(link.getAttribute("href"));
 });

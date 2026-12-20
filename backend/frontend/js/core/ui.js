@@ -41,6 +41,11 @@ export function el(tag, attributes = {}, ...children) {
   return element;
 }
 
+// Shows these in the container; a child that is null (an optional part) is left out.
+export function draw(container, ...children) {
+  container.replaceChildren(...children.filter((child) => child !== null && child !== undefined));
+}
+
 // Two clicks instead of the browser's "are you sure" pop-up, which would block the Claude
 // extension. The first click turns the button red and asks again; after 4
 // seconds without a second click it goes back to normal.

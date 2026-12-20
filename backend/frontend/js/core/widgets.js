@@ -1,0 +1,230 @@
+// Pieces several screens share: a labelled field, the device / bag drop-down
+// (with "new" next to the existing ones), the photo buttons, the photos of a
+// board or supply, and the count texts. Every field has a plain visible label,
+// because the Claude extension finds fields by them.
+
+import { api, json } from "./api.js";
+import { t } from "./i18n.js";
+import { kindLabel } from "./kinds.js";
+import { el, twoClickButton } from "./ui.js";
+
+export function field(text, input) {
+  return el("label", { class: "field" }, el("span", {}, text), input);
+}
+
+export function checkField(text, input) {
+  return el("label", { class: "field-check" }, input, el("span", {}, text));
+}
+
+// options: [[value, text], ...]
+export function select(options, selected) {
+  const menu = el("select", {}, ...options.map(([value, text]) => el("option", { value: String(value) }, text)));
+  menu.value = String(selected);
+  return menu;
+}
+
+export function badge(text) {
+  return el("span", { class: "badge" }, text);
+}
+
+const NEW = "new";
+
+// A drop-down of what exists, with "none" first and "new" last. Choosing "new" shows a
+// box for its name (`prefill` can fill it: the next bag label).
+//   value()     the chosen id, or null for none; first creates the new one if one was asked for
+//   onCommit    (optional) called with value when the choice is final, to save it right away
+//   create(name) -> Promise of { id, text }, called by value() for a new one
+export function picker({ label, items, none, add, newLabel, selected = null, create, prefill, onCommit }) {
+  const menu = select(
+    [["", none], ...items.map((item) => [item.id, item.text]), [NEW, add]],
+    selected === null ? "" : selected,
+  );
+  const name = el("input", { type: "text", maxlength: "100" });
+  const nameField = field(newLabel, name);
+  nameField.classList.add("hidden");
+
+  async function value() {
+    if (menu.value !== NEW) return menu.value === "" ? null : Number(menu.value);
+    const text = name.value.trim();
+    if (!text) throw new Error(t("Fill in: {field}", { field: newLabel }));
+    const made = await create(text);
+    menu.insertBefore(el("option", { value: String(made.id) }, made.text), menu.lastElementChild);
+    menu.value = String(made.id);
+    nameField.classList.add("hidden");
+    name.value = "";
+    return made.id;
+  }
+
+  menu.addEventListener("change", async () => {
+    const isNew = menu.value === NEW;
+    nameField.classList.toggle("hidden", !isNew);
+    if (!isNew) return onCommit?.(value);
+    if (prefill && !name.value) name.value = await prefill().catch(() => "");
+    name.focus();
+  });
+  name.addEventListener("change", () => onCommit?.(value));
+  return { element: el("div", { class: "picker" }, field(label, menu), nameField), value };
+}
+
+// The device and bag drop-downs, for the Add screen and for editing a board or supply.
+export function devicePicker(devices, selected, onCommit) {
+  return picker({
+    label: t("Device"),
+    items: devices.map((d) => ({ id: d.id, text: d.name })),
+    none: t("No device"),
+    add: t("New device…"),
+    newLabel: t("New device name"),
+    selected,
+    create: (name) => api("/api/devices", json("POST", { name })).then((d) => ({ id: d.id, text: d.name })),
+    onCommit,
+  });
+}
+
+export function bagPicker(bags, selected, onCommit) {
+  return picker({
+    label: t("Bag"),
+    items: bags.map((b) => ({ id: b.id, text: b.label })),
+    none: t("No bag"),
+    add: t("New bag"),
+    newLabel: t("New bag label"),
+    selected,
+    // The next free label (B1, B2...), which can be changed before saving.
+    prefill: () => api("/api/bags/next-label").then((r) => r.label),
+    create: (label) => api("/api/bags", json("POST", { label })).then((b) => ({ id: b.id, text: b.label })),
+    onCommit,
+  });
+}
+
+// "Take photo" opens the camera on a phone, "Upload" the photo library (several at once).
+// What is chosen is kept in a list, so photos taken one after the other add up.
+export function photoChooser() {
+  const files = [];
+  const summary = el("p", { class: "status", "aria-live": "polite" });
+  const clear = el("button", { type: "button", class: "btn-ghost hidden" }, t("Clear photos"));
+  function draw() {
+    summary.textContent = files.length ? files.map((file) => file.name).join(", ") : "";
+    clear.classList.toggle("hidden", !files.length);
+  }
+  const input = (attributes) => {
+    const box = el("input", { type: "file", accept: "image/*", ...attributes });
+    box.addEventListener("change", () => {
+      files.push(...box.files);
+      box.value = ""; // the same photo can be chosen again after a clear
+      draw();
+    });
+    return box;
+  };
+  clear.addEventListener("click", () => {
+    files.length = 0;
+    draw();
+  });
+  return {
+    element: el(
+      "div",
+      { class: "photo-chooser" },
+      field(t("Take photo"), input({ capture: "environment" })),
+      field(t("Upload"), input({ multiple: "" })),
+      summary,
+      clear,
+    ),
+    files,
+    clear: () => clear.click(),
+  };
+}
+
+// The files as the form the server reads (the same name for each).
+export function filesForm(files, fields = {}) {
+  const form = new FormData();
+  for (const [name, value] of Object.entries(fields)) if (value !== null) form.append(name, value);
+  for (const file of files) form.append("files", file);
+  return form;
+}
+
+// What happened to each uploaded file.
+export function resultList(results) {
+  const text = { added: t("Added"), duplicate: t("Already saved, skipped") };
+  return el(
+    "ul",
+    { class: "results" },
+    ...results.map((r) =>
+      el(
+        "li",
+        { class: r.status === "error" ? "error" : "status" },
+        `${r.filename}: ${text[r.status] ?? t(r.message)}`,
+      ),
+    ),
+  );
+}
+
+// The photos, one under the other at full width (tap one to open the original) with a delete button each.
+// target="_blank": the router leaves it to the browser.
+export function photoList(photos, onDelete) {
+  return el(
+    "ul",
+    { class: "photos" },
+    ...photos.map((photo, index) => {
+      const n = index + 1;
+      const remove = el("button", { type: "button", class: "btn-ghost", "aria-label": t("Delete photo {n}", { n }) });
+      twoClickButton(remove, {
+        label: t("Delete photo"),
+        confirmLabel: t("Click again to delete"),
+        onConfirm: () => onDelete(photo),
+      });
+      const image = el("img", {
+        src: `/api/photos/${photo.id}`,
+        alt: t("Photo {n}", { n }),
+        width: photo.width,
+        height: photo.height,
+        loading: "lazy",
+      });
+      return el(
+        "li",
+        {},
+        el("a", { href: `/api/photos/${photo.id}`, target: "_blank", rel: "noopener" }, image),
+        remove,
+      );
+    }),
+  );
+}
+
+// How much of a supply there is: its count, or few / some / lots; empty when neither is known.
+export function howMuch(qty, amount) {
+  return qty !== null && qty !== undefined ? String(qty) : amount ? kindLabel(amount) : "";
+}
+
+// The search's "available": "2 of 3", "12", "lots".
+export function availableText(text) {
+  const parts = text.match(/^(\d+) of (\d+)$/);
+  return parts ? t("{n} of {total}", { n: parts[1], total: parts[2] }) : kindLabel(text);
+}
+
+// An address for a bag: /bag/B7 (a label can have spaces and slashes).
+export const bagPath = (label) => `/bag/${encodeURIComponent(label)}`;
+
+export const inBag = (label) => (label ? t("Bag {label}", { label }) : "");
+
+// One line of a list: a real link whose text holds the facts (name, the small grey words
+// under it, badges), with a thumbnail of the photo if there is one.
+export function rowLink(href, photo, name, facts, badges = []) {
+  return el(
+    "li",
+    {},
+    el(
+      "a",
+      { class: "row-link", href },
+      // photo: its first photo, null for a grey square (it has none), false for no picture at all.
+      photo === false
+        ? null
+        : photo
+          ? el("img", { class: "thumb", src: `/api/photos/${photo.id}?size=small`, alt: "", loading: "lazy" })
+          : el("span", { class: "thumb" }),
+      el(
+        "span",
+        { class: "row-text" },
+        el("strong", {}, name),
+        el("span", { class: "status" }, facts.filter(Boolean).join(" · ")),
+      ),
+      ...badges.map(badge),
+    ),
+  );
+}

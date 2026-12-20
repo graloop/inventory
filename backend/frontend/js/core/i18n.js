@@ -46,6 +46,11 @@ export function isSingular(n) {
   return lang === "fr" ? Math.abs(n) < 2 : n === 1;
 }
 
+// A count in words, "1 board" / "3 boards": plural(n, t("{n} board"), t("{n} boards")).
+export function plural(n, one, many) {
+  return (isSingular(n) ? one : many).replace("{n}", String(n));
+}
+
 const ATTRIBUTES = ["placeholder", "aria-label", "title", "alt"];
 const normalize = (s) => s.replace(/\s+/g, " ").trim();
 

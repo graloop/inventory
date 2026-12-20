@@ -198,3 +198,67 @@ def test_settings_server_calls_never_reject_unhandled():
         assert "try {" in SETTINGS_JS[max(0, at - 250) : at], at
     # The reload after a save is loadDevices, which catches its own errors.
     assert "render(container)" not in SETTINGS_JS.replace("export async function render(container)", "")
+
+
+# --- The screens (js/views/) ---
+
+VIEWS = {p.name: p.read_text(encoding="utf-8") for p in (FRONTEND / "js/views").glob("*.js")}
+CORE_WIDGETS = FRONTEND / "js/core/widgets.js"
+
+
+def test_every_screen_in_the_router_has_a_real_view():
+    # Not the Task 6 stubs: a screen draws more than its heading.
+    for name in ("boards", "add", "board", "supplies", "supply", "bags", "bag", "search"):
+        assert len(VIEWS[f"{name}.js"].splitlines()) > 20, name
+
+
+def test_add_board_photo_input_uses_the_camera():
+    # On a phone, one button opens the camera, the other the photo library.
+    source = CORE_WIDGETS.read_text(encoding="utf-8")
+    assert 'capture: "environment"' in source
+    assert 'accept: "image/*"' in source
+    assert "multiple" in source
+    assert "photoChooser(" in VIEWS["add.js"] and "photoChooser(" in VIEWS["board.js"]
+
+
+def test_delete_buttons_take_two_clicks():
+    # Every view or widget that sends a DELETE does it from twoClickButton (never confirm()).
+    for name, source in {**VIEWS, "widgets.js": CORE_WIDGETS.read_text(encoding="utf-8")}.items():
+        if '"DELETE"' in source:
+            assert "twoClickButton(" in source, name
+    assert "confirm(" not in JS_SOURCE
+
+
+def test_every_screen_call_to_the_server_is_inside_a_try():
+    # A failed call shows in a status line; it never leaves a half-drawn screen with nothing said.
+    for name, source in VIEWS.items():
+        for match in re.finditer(r"await api\(|await getOnce\(", source):
+            before = source[: match.start()]
+            opened = before.rfind("try {")
+            # The nearest try before the call is still open: no catch has closed it.
+            assert opened != -1 and "} catch" not in before[opened:], (name, source[match.start() - 40 : match.start() + 40])
+
+
+def test_links_to_original_photos_open_the_image_not_the_router():
+    widgets = CORE_WIDGETS.read_text(encoding="utf-8")
+    assert 'target: "_blank"' in widgets and 'rel: "noopener"' in widgets
+    # And the router lets any /api/ address through, whoever forgot the target.
+    assert '"/api/"' in (FRONTEND / "js/core/router.js").read_text(encoding="utf-8")
+
+
+def test_the_screen_styles_are_linked_by_the_page():
+    html = (FRONTEND / "index.html").read_text(encoding="utf-8")
+    for name in ("boards", "board", "supplies", "bags"):
+        assert f'href="/css/{name}.css"' in html
+        assert (FRONTEND / f"css/{name}.css").exists()
+
+
+def test_confirming_buttons_wrap_on_a_phone():
+    # "Click again: its 3 boards move to No device" is longer than a 375 px screen.
+    assert re.search(r"\.confirming\s*\{[^}]*white-space:\s*normal", CSS["base.css"])
+
+
+def test_counts_in_texts_have_a_singular():
+    for one, many in (("{n} board", "{n} boards"), ("{n} part", "{n} parts"), ("{n} supply", "{n} supplies")):
+        assert french_has(one) and french_has(many)
+    assert 'plural(n, t("{n} board"), t("{n} boards"))' in SETTINGS_JS

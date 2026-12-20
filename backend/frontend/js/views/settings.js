@@ -3,13 +3,11 @@
 // to "No device". The version line is at the bottom (index.html, shown here only).
 
 import { api, json } from "../core/api.js";
-import { getLang, isSingular, setLang, t } from "../core/i18n.js";
+import { getLang, plural, setLang, t } from "../core/i18n.js";
 import { screenNumber } from "../core/router.js";
 import { el, hideStatus, showStatus, twoClickButton } from "../core/ui.js";
 
-function boardsText(n) {
-  return isSingular(n) ? t("{n} board", { n }) : t("{n} boards", { n });
-}
+const boardsText = (n) => plural(n, t("{n} board"), t("{n} boards"));
 
 function languageSection() {
   const buttons = [
@@ -55,7 +53,7 @@ function deviceRow(device, status, reload) {
   twoClickButton(remove, {
     label: t("Delete"),
     confirmLabel: n
-      ? t("Click again: its {boards} move to No device", { boards: boardsText(n) })
+      ? t("Click again: its {boards} moves to No device", { boards: boardsText(n) })
       : t("Click again to delete"),
     onConfirm: async () => {
       hideStatus(status);

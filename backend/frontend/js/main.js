@@ -4,7 +4,7 @@
 //   /                    the boards (/?unread=1: the ones waiting to be read)
 //   /?q=m3+insert        the search
 //   /board/5             one board
-//   /add                 add a board
+//   /add                 add a board (/add?supply=1: add a supply)
 //   /supplies            the supplies, /supply/5 one supply
 //   /bags                the bags, /bag/B7 one bag
 //   /settings            language and devices
@@ -36,7 +36,7 @@ function match(path, query) {
       ? ["search", search, "search", { q: query.get("q") }]
       : ["boards", boards, "boards", { unread: query.has("unread") }];
   if ((found = path.match(/^\/board\/(\d+)$/))) return ["board", board, "boards", { id: found[1] }];
-  if (path === "/add") return ["add", add, "boards", {}];
+  if (path === "/add") return ["add", add, "boards", { supply: query.has("supply") }];
   if (path === "/supplies") return ["supplies", supplies, "supplies", {}];
   if ((found = path.match(/^\/supply\/(\d+)$/))) return ["supply", supply, "supplies", { id: found[1] }];
   if (path === "/bags") return ["bags", bags, "bags", {}];

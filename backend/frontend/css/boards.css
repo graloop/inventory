@@ -1,0 +1,28 @@
+/* The lists of boards, supplies, bags and search hits: one row per item, each a link. */
+
+.banner {
+  display: block;
+  padding: 12px 14px;
+  border: 1px solid var(--review-border);
+  border-radius: 10px;
+  background: var(--review);
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+.group h3 { margin: 0 0 8px; font-size: 0.95rem; color: var(--muted); }
+.rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.row-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  text-decoration: none;
+}
+.row-link:hover { background: var(--accent-soft); }
+.row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.thumb { flex: none; width: 56px; height: 56px; border-radius: 6px; object-fit: cover; background: var(--accent-soft); }

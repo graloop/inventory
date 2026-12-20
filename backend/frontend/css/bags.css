@@ -1,0 +1,4 @@
+/* Bags: the list reuses the rows in boards.css; this is the bag form and its sections. */
+
+#view form.panel > button { align-self: flex-start; }
+#view .group .rows { margin-bottom: 4px; }

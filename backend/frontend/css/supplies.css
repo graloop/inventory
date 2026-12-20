@@ -1,0 +1,4 @@
+/* Supplies: the grouped list reuses the rows in boards.css; this is the supply form. */
+
+#view form.panel textarea { min-height: 70px; }
+#view form.panel > button { align-self: flex-start; }
