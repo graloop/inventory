@@ -1,0 +1,16 @@
+.env
+data/
+uploads/
+*.db
+.venv/
+venv/
+__pycache__/
+*.pyc
+.DS_Store
+node_modules/
+.ruff_cache/
+.pytest_cache/
+photos/
+
+# Superpowers working notes, never committed.
+.superpowers/

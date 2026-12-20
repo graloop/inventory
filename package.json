@@ -1,0 +1,14 @@
+{
+  "name": "inventory",
+  "private": true,
+  "description": "Inventory: salvaged boards, their parts, supplies and the bags they're in, on the home server.",
+  "scripts": {
+    "start": "bash scripts/dev.sh",
+    "test": "cd backend && .venv/bin/python -m pytest -q",
+    "lint": "cd backend && .venv/bin/ruff check app tests && cd .. && prettier --check \"backend/frontend/js/**/*.js\"",
+    "format": "cd backend && .venv/bin/ruff check --fix app tests && cd .. && prettier --write \"backend/frontend/js/**/*.js\""
+  },
+  "devDependencies": {
+    "prettier": "3.6.2"
+  }
+}
