@@ -1,7 +1,7 @@
 # Inventory on the home server, as a Portainer stack (see docs/server.md).
 # Home network only: the page has no login, so never forward port 8040 on the
 # router and never point a public tunnel at the page. Away from home, use
-# Tailscale (docs/safety.md). The one exception is Claude's connector: a public
+# the WireGuard tunnel (docs/safety.md). The one exception is Claude's connector: a public
 # hostname (MCP_HOST) that reaches only /mcp and its OAuth login, behind a
 # password; the app answers a 404 to anything else on it (app/mcp/guard.py).
 # Everything worth keeping (the database and the photos) is in the inventory_data

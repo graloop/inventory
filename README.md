@@ -25,8 +25,9 @@ behind a password. The app refuses everything else on that hostname by itself.
 
 - [docs/server.md](docs/server.md): the Portainer stack, the address on the home Wi-Fi, the phone's
   home screen and camera, updating, and Claude's connector (step 6).
-- [docs/safety.md](docs/safety.md): what stays private and what Claude's connector makes public.
-  Backups and Tailscale come next.
+- [docs/safety.md](docs/safety.md): what stays private and what Claude's connector makes public,
+  the daily backup and how to restore it, and reaching the page away from home through your
+  WireGuard tunnel.
 
 ## Settings
 

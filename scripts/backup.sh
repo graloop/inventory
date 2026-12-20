@@ -5,7 +5,7 @@
 # it asks SQLite itself for a copy of inventory.db (safe while the app is running) and
 # puts that plus the photos/ folder into one archive,
 # /data/backups/inventory-YYYY-MM-DD.tar.gz, inside the volume. Only the newest KEEP are
-# kept (14 by default). This script then copies them to the folder you give, so a copy
+# kept (14 by default). This script then copies that archive to the folder you give, so a copy
 # also lives outside Docker (ideally on another disk, a NAS or a synced folder).
 #
 # Usage:
@@ -35,13 +35,19 @@ if ! docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null | grep -q t
   exit 1
 fi
 
-docker exec "$CONTAINER" python -m app.backup "$KEEP"
+# The last line it prints is the archive it just made (its path inside the container).
+ARCHIVE="$(docker exec "$CONTAINER" python -m app.backup "$KEEP" | tail -n 1)"
+case "$ARCHIVE" in
+  /data/backups/inventory-????-??-??.tar.gz) ;;
+  *) echo "The backup didn't say where it put the archive (got '$ARCHIVE')." >&2; exit 1 ;;
+esac
+echo "Backed up to $ARCHIVE"
 
-# Copy them out of the volume, then keep the same number in the folder.
+# Copy only that one out of the volume, then keep the newest KEEP dated archives in the folder.
+# Names you made by hand (inventory-before-upgrade.tar.gz) never match, so they are never deleted.
 mkdir -p "$DEST"
-docker cp "$CONTAINER:/data/backups/." "$DEST/"
-rm -f "$DEST"/*.part
+docker cp "$CONTAINER:$ARCHIVE" "$DEST/"
 # Lists all but the newest KEEP (awk, because `head -n -N` isn't on every system).
-ls -1 "$DEST"/inventory-*.tar.gz | sort | awk -v keep="$KEEP" '{ f[NR] = $0 } END { for (i = 1; i <= NR - keep; i++) print f[i] }' \
+ls -1 "$DEST"/inventory-????-??-??.tar.gz | sort | awk -v keep="$KEEP" '{ f[NR] = $0 } END { for (i = 1; i <= NR - keep; i++) print f[i] }' \
   | while read -r old; do rm -f "$old"; done
-echo "$(date '+%Y-%m-%d %H:%M') copied to $DEST: $(ls -1 "$DEST"/inventory-*.tar.gz | wc -l | tr -d ' ') backups."
+echo "$(date '+%Y-%m-%d %H:%M') copied to $DEST: $(ls -1 "$DEST"/inventory-????-??-??.tar.gz | wc -l | tr -d ' ') backups."

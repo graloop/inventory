@@ -28,7 +28,7 @@ photos `/data/photos/`. [scripts/backup.sh](../scripts/backup.sh) makes a copy o
    ~/inventory/scripts/backup.sh /mnt/backups/inventory
    ```
 
-   It should print `/data/backups/inventory-2026-12-20.tar.gz` and then say how many backups were
+   It should say `Backed up to /data/backups/inventory-2026-12-20.tar.gz` and then how many backups were
    copied.
 4. Run it every day with cron: `crontab -e` (or `sudo crontab -e`), then add this line, with your
    paths:
@@ -39,84 +39,129 @@ photos `/data/photos/`. [scripts/backup.sh](../scripts/backup.sh) makes a copy o
 
    That's every day at 3:15. Check `inventory-backup.log` the next day.
 
+Disk use: each archive holds every photo, so 14 archives take about 14 times the size of your photos
+(in the volume and in the backup folder). Pass a smaller KEEP if space gets tight.
+
 A backup that only lives on the same disk dies with the disk: copy the folder somewhere else
 from time to time (a USB drive, another computer, a cloud drive).
 
 ### Restore a backup
 
+The steps never delete your current data before the backup is known to be good: the backup is
+unpacked on the side first, your current files are moved aside (not deleted), and you delete them
+only once the app looks right. Run the commands on the server (`sudo` if your user can't run
+`docker`). First set three names once, in the same terminal, so the commands below can be pasted
+as they are:
+
+```sh
+TAG=latest                       # the same as the TAG variable of your stack in Portainer
+BACKUPS=/mnt/backups/inventory   # the folder the backups were copied to
+IMAGE=ghcr.io/graloop/inventory:$TAG
+```
+
 1. In Portainer: **Stacks**, `inventory`, **Stop this stack**. (The app must not be writing while
    the files are replaced.)
-2. On the server, put the backup back into the volume. This runs the Inventory image just to
-   unpack the archive, as the app's own user, so the app can still write to the files afterwards. It
-   first removes the current database and photos, then unpacks the backup's:
+2. List the backups and copy the exact name of the one you want:
 
    ```sh
-   docker run --rm --entrypoint sh \
-     -v inventory_data:/data -v /mnt/backups/inventory:/backup:ro \
-     ghcr.io/graloop/inventory:latest \
-     -c 'rm -rf /data/photos /data/inventory.db* && tar -xzf /backup/inventory-2026-12-19.tar.gz -C /data'
+   ls -l "$BACKUPS"
    ```
 
-   (Change the folder and the date to the backup you want. The folder before `:/backup` is where
-   the archives are on the server.)
-3. In Portainer: **Start this stack**. Open the page: the boards and photos are as they were that
-   day.
+   Then `FILE=inventory-2026-12-19.tar.gz` (your name, from that list).
+3. Unpack it into `/data/restore.tmp`, a side folder in the volume. This runs the Inventory image
+   just to unpack, as the app's own user, so the app can still write to the files afterwards:
+
+   ```sh
+   docker run --rm --entrypoint sh -v inventory_data:/data -v "$BACKUPS":/backup:ro "$IMAGE" \
+     -c "rm -rf /data/restore.tmp && mkdir /data/restore.tmp && tar -xzf /backup/$FILE -C /data/restore.tmp && mkdir -p /data/restore.tmp/photos"
+   ```
+
+4. Check it before going on. This should list `inventory.db` and the `photos` folder (empty only
+   if you had no photos that day), then print `('ok',)`:
+
+   ```sh
+   docker run --rm --entrypoint sh -v inventory_data:/data "$IMAGE" -c "ls -l /data/restore.tmp /data/restore.tmp/photos | head -20"
+   docker run --rm --entrypoint python -v inventory_data:/data "$IMAGE" \
+     -c "import sqlite3; print(sqlite3.connect('/data/restore.tmp/inventory.db').execute('PRAGMA integrity_check').fetchone())"
+   ```
+
+   Anything else (an error, no `inventory.db`): stop here. Your data hasn't been touched; try
+   another backup from step 2.
+5. Move the current database and photos aside into `/data/before-restore`, not deleted:
+
+   ```sh
+   docker run --rm --entrypoint sh -v inventory_data:/data "$IMAGE" \
+     -c "test ! -e /data/before-restore && mkdir /data/before-restore && mkdir -p /data/photos && mv /data/inventory.db* /data/photos /data/before-restore/"
+   ```
+
+   If it says nothing and returns to the prompt, it worked. If `/data/before-restore` already
+   exists, an earlier restore left it: it refuses rather than mix them. Look at it, and delete or
+   move it yourself first.
+6. Move the restored files in:
+
+   ```sh
+   docker run --rm --entrypoint sh -v inventory_data:/data "$IMAGE" \
+     -c "mv /data/restore.tmp/inventory.db /data/restore.tmp/photos /data/ && rmdir /data/restore.tmp"
+   ```
+
+7. In Portainer: **Start this stack**. Open the page: the boards and photos are as they were that
+   day. Look at a few boards and open a photo.
+8. Only when it all looks right, delete the files that were moved aside:
+
+   ```sh
+   docker run --rm --entrypoint sh -v inventory_data:/data "$IMAGE" -c "rm -rf /data/before-restore"
+   ```
+
+   If it doesn't look right, stop the stack, and move `inventory.db*` and `photos` back from
+   `/data/before-restore` the same way (they are your untouched originals).
 
 ## Never put the page on the internet
 
 The page and `/api/*` have no login and hold your photos. So:
 
 - **The router**: no port forwarding of 8040 to the server, no "DMZ" host, UPnP off if you can.
-- **No tunnel or public host name** for the page. Never `tailscale funnel` either (it publishes
-  the app to anyone with the address).
-- **Check from outside**: on the phone, with Wi-Fi off (mobile data only), `http://<your public
+- **No tunnel or public host name** for the page, and no "share this port" feature of any
+  service: they would publish the app to anyone with the address.
+- **Check from outside**: on the phone, with Wi-Fi off and the WireGuard tunnel off (mobile data only), `http://<your public
   IP>:8040` and the home address must **not** open.
 - Docker's published ports can go around `ufw`; the router not forwarding anything is what
   actually keeps the internet out.
 
-## Away from home: Tailscale only
+## Away from home: the WireGuard tunnel
 
-[Tailscale](https://tailscale.com) makes a private network between your own devices (your
-"tailnet"). The phone reaches the server through it from anywhere, and nobody else can.
-Nothing is opened on the router.
+You already have a WireGuard tunnel that reaches the home network, and it's the only way to open
+the page away from home. Nothing about the page is opened on the router.
 
-1. Make a free Tailscale account.
-2. On the server, install Tailscale and connect it (Linux):
+1. On the phone, turn the WireGuard tunnel **on**.
+2. Open the same home address as at home: `http://<server's home IP>:8040`
+   (for example `http://192.168.1.50:8040`). The home-screen icon works too.
+3. Turn the tunnel off when you're done, if you like.
 
-   ```sh
-   curl -fsSL https://tailscale.com/install.sh | sh
-   sudo tailscale up
-   ```
+**If the page doesn't open with the tunnel on**: the tunnel's `AllowedIPs` (in the phone's
+WireGuard config) must include the home network, e.g. `192.168.1.0/24` (your own network: the
+first three numbers of the server's IP followed by `.0/24`). Without it the phone doesn't send
+that address through the tunnel.
 
-   Open the link it prints and sign in.
-3. On the phone, install **Tailscale** from the App Store (or Play Store) and sign in with the
-   same account.
-4. Find the server's Tailscale address: `tailscale ip -4` on the server (a `100.x.y.z` number), or
-   its name in the Tailscale app. With **MagicDNS** on (the default), the name works too.
-5. On the phone, with Tailscale on, open `http://100.x.y.z:8040` or `http://<server-name>:8040`
-   and add that address to the home screen as in [server.md](server.md#4-the-phone-home-screen-and-camera).
-   It also works at home.
-
-### Never `tailscale funnel`
-
-`tailscale funnel` puts the app **on the public internet** for anyone with the address. The page
-has no login, so that would hand your inventory and photos to anyone. Never use it, just like port
-forwarding or a Cloudflare tunnel pointed at the page. The only thing on the internet is the
-connector's own host name, and the app refuses everything but `/mcp` and its login on it.
+**Which ports are open**: WireGuard's own UDP port is the only port forwarded on the router for
+this. Never forward 8040: the page has no login, so that would hand your inventory and photos to
+anyone. The only other thing on the internet is the connector's host name, and the app refuses
+everything but `/mcp` and its login on it.
 
 ### Optional: the firewall on the server
 
-If the server uses `ufw`, allow 8040 only from the home network and Tailscale (use your own
-network: the first three numbers of the server's IP followed by `.0/24`):
+If the server uses `ufw`, allow 8040 only from the home network and the WireGuard tunnel's
+addresses (use your own: the home network as above, and the tunnel's range, the address of `wg0`
+on the server, e.g. `10.8.0.0/24`):
 
 ```sh
 sudo ufw allow from 192.168.1.0/24 to any port 8040 proto tcp
-sudo ufw allow in on tailscale0 to any port 8040 proto tcp
+sudo ufw allow from 10.8.0.0/24 to any port 8040 proto tcp
 ```
 
-Docker's published ports can go around `ufw`; the router not forwarding anything is what actually
-keeps the internet out. Check from outside: on the phone, with Wi-Fi **and** Tailscale off (mobile
-data only), the address must **not** open.
+If the server itself runs WireGuard, `sudo ufw allow in on wg0 to any port 8040 proto tcp` does the
+same by interface. Docker's published ports can go around `ufw`; the router not forwarding
+anything is what actually keeps the internet out. Check from outside: on the phone, with Wi-Fi
+**and** the tunnel off (mobile data only), the address must **not** open.
 
 ## Claude's connector: what is public and why
 

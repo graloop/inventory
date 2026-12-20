@@ -9,6 +9,8 @@
 
 import datetime
 import os
+import pathlib
+import re
 import sqlite3
 import sys
 import tarfile
@@ -17,11 +19,17 @@ import tempfile
 from .config import get_settings
 
 BACKUPS = "backups"
+# Only these names are ever counted or deleted: a copy you made by hand
+# (inventory-before-upgrade.tar.gz) or a leftover .part file is left alone.
+DATED = re.compile(r"inventory-\d{4}-\d{2}-\d{2}\.tar\.gz")
 
 
 def make_backup(data_dir: str, keep: int = 14, today: datetime.date | None = None) -> str:
     """Writes today's archive (a second run the same day replaces it), drops the oldest
     ones beyond `keep`, and returns the archive's path."""
+    db = os.path.join(data_dir, "inventory.db")
+    if not os.path.isfile(db):
+        raise SystemExit(f"There is no inventory.db in {data_dir}: nothing to back up. Is DATA_DIR the right folder?")
     folder = os.path.join(data_dir, BACKUPS)
     os.makedirs(folder, exist_ok=True)
     day = (today or datetime.date.today()).isoformat()
@@ -30,7 +38,9 @@ def make_backup(data_dir: str, keep: int = 14, today: datetime.date | None = Non
 
     with tempfile.TemporaryDirectory() as tmp:
         copy = os.path.join(tmp, "inventory.db")
-        source = sqlite3.connect(os.path.join(data_dir, "inventory.db"))
+        source = sqlite3.connect(
+            f"{pathlib.Path(db).resolve().as_uri()}?mode=ro", uri=True
+        )  # read-only: never makes an empty one
         target = sqlite3.connect(copy)
         with target:
             source.backup(target)
@@ -46,10 +56,15 @@ def make_backup(data_dir: str, keep: int = 14, today: datetime.date | None = Non
             photos = os.path.join(data_dir, "photos")
             if os.path.isdir(photos):  # no photo yet: nothing to add; backups/ is never added
                 archive.add(photos, arcname="photos")
+    # Check the archive reads back and holds the database before it replaces a good one.
+    with tarfile.open(partial) as archive:
+        if "inventory.db" not in archive.getnames():
+            os.remove(partial)
+            raise SystemExit("The archive has no inventory.db; the old backups are untouched.")
     os.replace(partial, final)
 
     # The names sort by date, so the oldest come first.
-    archives = sorted(f for f in os.listdir(folder) if f.startswith("inventory-") and f.endswith(".tar.gz"))
+    archives = sorted(f for f in os.listdir(folder) if DATED.fullmatch(f))
     for old in archives[:-keep]:
         os.remove(os.path.join(folder, old))
     return final
