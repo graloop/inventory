@@ -113,7 +113,7 @@ export async function render(container, { id }) {
   // The server marks the board unread when photos are added; show the reading instructions without a reload.
   const reading = readingBox(
     t(
-      "Look at every photo. Add one row per part you can read: marking as printed, part number, type, short description, quantity. Tick “Needs review” when unsure; never guess. Then press Save and next.",
+      "Look at every photo. If the board is only a number (#12), give it a name and pick its device (New device… if it isn't in the list). Add one row per part you can read: marking as printed, part number, type, short description, quantity. Tick “Needs review” when unsure; never guess. Then press Save and next.",
     ),
   );
   reading.classList.toggle("hidden", !board.unread);
@@ -279,7 +279,7 @@ export async function render(container, { id }) {
       "div",
       { class: "screen-head" },
       heading,
-      el("a", { class: "btn-ghost btn", href: "/?unread=1" }, t("Waiting to be read")),
+      el("a", { class: "btn-ghost btn", href: "/?unread=1" }, t("Transition")),
     ),
     status,
     reading,

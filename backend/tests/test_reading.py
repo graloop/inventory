@@ -13,7 +13,8 @@ BOARDS_JS = (FRONTEND / "views/boards.js").read_text(encoding="utf-8")
 FR_JS = (FRONTEND / "core/fr.js").read_text(encoding="utf-8")
 
 BOARD_COPY = (
-    "Look at every photo. Add one row per part you can read: marking as printed, part number, type, "
+    "Look at every photo. If the board is only a number (#12), give it a name and pick its device "
+    "(New device… if it isn't in the list). Add one row per part you can read: marking as printed, part number, type, "
     "short description, quantity. Tick “Needs review” when unsure; never guess. Then press Save and next."
 )
 SUPPLY_COPY = (

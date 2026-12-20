@@ -51,18 +51,21 @@ def get_board(board_id: int, db: Session = Depends(get_db)):
 
 @router.post("", response_model=BoardCreated)
 def create_board(
-    name: str = Form(..., max_length=100),
+    name: str | None = Form(None, max_length=100),
     device_id: int | None = Form(None),
     bag_id: int | None = Form(None),
     files: list[UploadFile] = File(default=[]),
     db: Session = Depends(get_db),
 ):
     name = tidy_text(name)
-    if name is None:
-        raise HTTPException(422, "A board needs a name.")
+    if name is None and not files:
+        raise HTTPException(422, "A board needs a name or a photo.")
     _require_device_and_bag(db, device_id, bag_id)
-    board = Board(name=name, device_id=device_id, bag_id=bag_id)
+    board = Board(name=name or "", device_id=device_id, bag_id=bag_id)
     db.add(board)
+    if name is None:  # from the Transition tab: "#12" until Claude in Chrome gives it a real name
+        db.flush()
+        board.name = f"#{board.id}"
     db.commit()  # kept even if every photo fails: the person can add them again
     return BoardCreated(board=board, files=add_photos(db, files, board=board))
 

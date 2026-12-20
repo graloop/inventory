@@ -38,6 +38,10 @@ export const FR = {
   Unread: "Non lu",
   "Needs review": "À vérifier",
   "Waiting to be read": "En attente de lecture",
+  Transition: "Transition",
+  "Photos only: Claude in Chrome names it, files it under a device and adds its parts.":
+    "Photos seulement : Claude dans Chrome la nomme, la classe sous un appareil et ajoute ses composants.",
+  "Save photos": "Enregistrer les photos",
   "Add board": "Ajouter une carte",
   "Show all boards": "Voir toutes les cartes",
   "No device": "Aucun appareil",
@@ -97,8 +101,8 @@ export const FR = {
   "Add part": "Ajouter un composant",
   "Add photos": "Ajouter des photos",
   "Choose a photo first.": "Choisissez d'abord une photo.",
-  "Look at every photo. Add one row per part you can read: marking as printed, part number, type, short description, quantity. Tick “Needs review” when unsure; never guess. Then press Save and next.":
-    "Regardez chaque photo. Ajoutez une ligne par composant lisible : marquage tel qu'imprimé, numéro de pièce, type, courte description, quantité. Cochez « À vérifier » en cas de doute ; ne devinez jamais. Puis appuyez sur Enregistrer et suivante.",
+  "Look at every photo. If the board is only a number (#12), give it a name and pick its device (New device… if it isn't in the list). Add one row per part you can read: marking as printed, part number, type, short description, quantity. Tick “Needs review” when unsure; never guess. Then press Save and next.":
+    "Regardez chaque photo. Si la carte n'est qu'un numéro (#12), donnez-lui un nom et choisissez son appareil (Nouvel appareil… s'il n'est pas dans la liste). Ajoutez une ligne par composant lisible : marquage tel qu'imprimé, numéro de pièce, type, courte description, quantité. Cochez « À vérifier » en cas de doute ; ne devinez jamais. Puis appuyez sur Enregistrer et suivante.",
   "Look at the photo. Fill in the type, the size or spec, and a count or an amount. Tick “Needs review” when unsure; never guess. Then press Save and next.":
     "Regardez la photo. Remplissez le type, la taille ou la description, et un nombre ou une quantité. Cochez « À vérifier » en cas de doute ; ne devinez jamais. Puis appuyez sur Enregistrer et suivante.",
   "Save and next": "Enregistrer et suivante",
@@ -186,6 +190,7 @@ export const FR = {
   "Device not found.": "Appareil introuvable.",
   "Bag not found.": "Sac introuvable.",
   "A board needs a name.": "Une carte doit avoir un nom.",
+  "A board needs a name or a photo.": "Une carte doit avoir un nom ou une photo.",
   "Supply not found.": "Fourniture introuvable.",
   "A supply needs a count or an amount.": "Une fourniture a besoin d'un nombre ou d'une quantité.",
   "Give a count or an amount, not both.": "Donnez un nombre ou une quantité, pas les deux.",

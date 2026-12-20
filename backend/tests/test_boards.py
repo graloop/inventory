@@ -45,6 +45,7 @@ def test_add_board_with_two_photos_is_unread(client):
 
 def test_a_board_needs_a_name_and_existing_device_and_bag(client):
     assert client.post("/api/boards", data={"name": "  "}).status_code == 422
+    assert client.post("/api/boards").json()["detail"] == "A board needs a name or a photo."
     assert client.post("/api/boards", data={"name": "X", "device_id": 99}).status_code == 404
     assert client.post("/api/boards", data={"name": "X", "bag_id": 99}).status_code == 404
     assert client.get("/api/boards").json() == []
@@ -191,3 +192,11 @@ def test_a_failed_commit_removes_the_file_already_saved(client, db, monkeypatch)
     assert [f["status"] for f in added.json()] == ["error"]
     assert db.query(models.Photo).count() == 0
     assert os.listdir(storage.PHOTOS_DIR) == []
+
+
+def test_a_board_with_only_photos_is_numbered_and_unread(client):
+    # The Transition tab: photos only, Claude in Chrome names it later.
+    body = client.post("/api/boards", files=[photo()]).json()
+    board = body["board"]
+    assert (board["name"], board["device_id"], board["unread"]) == (f"#{board['id']}", None, True)
+    assert [f["status"] for f in body["files"]] == ["added"]

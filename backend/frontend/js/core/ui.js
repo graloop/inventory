@@ -4,7 +4,7 @@
 
 import { closeMenus } from "./menus.js";
 
-const TABS = ["boards", "supplies", "bags", "search"];
+const TABS = ["transition", "boards", "supplies", "bags", "search"];
 
 // Marks the matching tab as the current one (Settings has none), and shows the
 // version line only in Settings.

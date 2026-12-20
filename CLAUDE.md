@@ -167,8 +167,10 @@ in the same upload are still saved.
 - **Board** (`/board/{id}`): its photos, large enough to read markings (tap for full size), its
   parts table with editable fields, **Add part**, a **used** count per part (where I mark what I
   took), two-click delete.
-- **Unread boards** (`/?unread=1`): the boards waiting to be read, and **Save and next** on each
-  board, which saves the parts, marks the board read and opens the next one.
+- **Transition** tab (`/?unread=1`): **Take photo** / **Upload** and **Save photos**, nothing to
+  fill in (the board is named `#12`, no device), then every board waiting to be read. Claude in
+  Chrome names each one, picks its device (or a new one), adds its parts, and presses **Save and
+  next**, which saves, marks the board read and opens the next one.
 - **Add board**: device picker (or a new one), board name, **Take photo** (camera) and
   **Upload** (several files). Saved right away as unread. More photos can be added later.
 - **Supplies**: the list, grouped by kind, each row with its spec, amount and bag. **Add supply**

@@ -1,7 +1,7 @@
 // The page's entry point (loaded by index.html). Each screen's code is in
 // views/ and exports render(container, params); what they share is in core/.
 // This file only decides which screen an address opens:
-//   /                    the boards (/?unread=1: the ones waiting to be read)
+//   /                    the boards (/?unread=1: Transition, what waits for Claude in Chrome)
 //   /?q=m3+insert        the search
 //   /board/5             one board
 //   /add                 add a board (/add?supply=1: add a supply)
@@ -34,7 +34,9 @@ function match(path, query) {
   if (path === "/")
     return query.has("q")
       ? ["search", search, "search", { q: query.get("q") }]
-      : ["boards", boards, "boards", { unread: query.has("unread") }];
+      : query.has("unread")
+        ? ["boards", boards, "transition", { unread: true }]
+        : ["boards", boards, "boards", { unread: false }];
   if ((found = path.match(/^\/board\/(\d+)$/))) return ["board", board, "boards", { id: found[1] }];
   if (path === "/add") return ["add", add, "boards", { supply: query.has("supply") }];
   if (path === "/supplies") return ["supplies", supplies, "supplies", {}];

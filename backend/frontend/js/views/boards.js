@@ -1,15 +1,55 @@
 // The Boards screen (/): what waits to be read, then each device with its boards
-// ("No device" last). /?unread=1 shows only the boards (and supplies) waiting to be read,
-// which is where the Claude extension starts.
+// ("No device" last). /?unread=1 is the Transition tab: photos saved with nothing else
+// filled in, and every board (and supply) waiting to be read. The Claude extension starts there.
 
 import { api } from "../core/api.js";
 import { plural, t } from "../core/i18n.js";
 import { screenNumber } from "../core/router.js";
 import { kindLabel } from "../core/kinds.js";
-import { draw, el, showStatus } from "../core/ui.js";
-import { inBag, rowLink } from "../core/widgets.js";
+import { draw, el, hideStatus, showStatus } from "../core/ui.js";
+import { filesForm, inBag, photoChooser, resultList, rowLink } from "../core/widgets.js";
 
-function drawBoards(container, { boards, devices, bags, unreadSupplies, onlyUnread }) {
+// Transition: take the photos of one board and save, nothing to fill in. The board is named
+// "#12", with no device, until Claude in Chrome reads it. `saved` redraws the list.
+function quickAdd(saved) {
+  const photos = photoChooser();
+  const status = el("p", { class: "error hidden", "aria-live": "polite" });
+  const done = el("div", { "aria-live": "polite" });
+  const save = el("button", { type: "submit" }, t("Save photos"));
+  const form = el(
+    "form",
+    { class: "panel" },
+    el("p", {}, t("Photos only: Claude in Chrome names it, files it under a device and adds its parts.")),
+    photos.element,
+    save,
+    status,
+    done,
+  );
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    hideStatus(status);
+    done.replaceChildren();
+    if (!photos.files.length) return showStatus(status, t("Choose a photo first."), true);
+    save.disabled = true; // a second tap while the first is on its way would save a second board
+    try {
+      const answer = await api("/api/boards", { method: "POST", body: filesForm(photos.files) });
+      photos.clear();
+      draw(
+        done,
+        el("p", { class: "status ok" }, t("Saved: {name}", { name: answer.board.name })),
+        resultList(answer.files),
+      );
+      await saved();
+    } catch (err) {
+      showStatus(status, err.message, true);
+    } finally {
+      save.disabled = false;
+    }
+  });
+  return form;
+}
+
+function drawBoards(container, { boards, devices, bags, unreadSupplies, onlyUnread, adder }) {
   const names = new Map(devices.map((device) => [device.id, device.name]));
   const labels = new Map(bags.map((bag) => [bag.id, bag.label]));
   const unreadBoards = boards.filter((board) => board.unread).length;
@@ -39,9 +79,10 @@ function drawBoards(container, { boards, devices, bags, unreadSupplies, onlyUnre
     el(
       "div",
       { class: "screen-head" },
-      el("h2", {}, onlyUnread ? t("Waiting to be read") : t("Boards")),
+      el("h2", {}, onlyUnread ? t("Transition") : t("Boards")),
       el("a", { class: "btn", href: "/add" }, t("Add board")),
     ),
+    adder,
     banner,
     onlyUnread ? el("a", { href: "/" }, t("Show all boards")) : null,
     ...[...groups].map(([deviceId, list]) =>
@@ -91,8 +132,10 @@ function drawBoards(container, { boards, devices, bags, unreadSupplies, onlyUnre
 export async function render(container, { unread }) {
   const shown = screenNumber();
   const status = el("p", { class: "error hidden", "aria-live": "polite" });
-  draw(container, el("h2", {}, unread ? t("Waiting to be read") : t("Boards")), status);
-  try {
+  draw(container, el("h2", {}, unread ? t("Transition") : t("Boards")), status);
+  // Kept across redraws, so what the last save said stays under it.
+  const adder = unread ? quickAdd(() => load()) : null;
+  async function load() {
     const [boards, devices, bags, unreadSupplies] = await Promise.all([
       api("/api/boards"),
       api("/api/devices"),
@@ -100,7 +143,10 @@ export async function render(container, { unread }) {
       api("/api/supplies?unread=1"),
     ]);
     if (shown !== screenNumber()) return;
-    drawBoards(container, { boards, devices, bags, unreadSupplies, onlyUnread: unread });
+    drawBoards(container, { boards, devices, bags, unreadSupplies, onlyUnread: unread, adder });
+  }
+  try {
+    await load();
   } catch (err) {
     if (shown === screenNumber()) showStatus(status, err.message, true);
   }

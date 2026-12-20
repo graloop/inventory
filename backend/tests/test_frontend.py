@@ -108,9 +108,9 @@ def test_the_graloop_logo_is_at_the_top(client):
     assert html.index('class="logo"') < html.index("<main>")
 
 
-def test_the_top_bar_has_the_four_tabs(client):
+def test_the_top_bar_has_the_five_tabs(client):
     html = client.get("/").text
-    for tab in ("tab-boards", "tab-supplies", "tab-bags", "tab-search"):
+    for tab in ("tab-transition", "tab-boards", "tab-supplies", "tab-bags", "tab-search"):
         assert f'id="{tab}"' in html
 
 
