@@ -178,3 +178,23 @@ def test_api_docs_are_off_by_default(client):
 
 def test_version_shows_in_settings(client):
     assert f"Inventory v{VERSION}<" in client.get("/").text
+
+
+SETTINGS_JS = (FRONTEND / "js/views/settings.js").read_text(encoding="utf-8")
+
+
+def test_settings_draws_the_language_switch_before_asking_the_server():
+    # A failed /api/devices must not leave the old screen under the Settings address.
+    body = SETTINGS_JS.split("export async function render", 1)[1]
+    assert "languageSection()" in body
+    assert body.index("languageSection()") < body.index("await ")
+
+
+def test_settings_server_calls_never_reject_unhandled():
+    # Every call is inside a try, so a failure (a reload after a save included) shows in the status line.
+    calls = [m.start() for m in re.finditer(r"await api\(", SETTINGS_JS)]
+    assert calls
+    for at in calls:
+        assert "try {" in SETTINGS_JS[max(0, at - 250) : at], at
+    # The reload after a save is loadDevices, which catches its own errors.
+    assert "render(container)" not in SETTINGS_JS.replace("export async function render(container)", "")

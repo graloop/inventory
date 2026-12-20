@@ -71,21 +71,33 @@ function deviceRow(device, status, reload) {
   return el("li", { class: "device-row" }, name, remove, el("span", { class: "status device-count" }, boardsText(n)));
 }
 
+// Fills the devices list. It catches its own errors (shown in the status line under the
+// list), so it never rejects: a failed first load or a failed reload after a save is
+// told to the user, and the language switch above stays usable.
+async function loadDevices(list, status, shown) {
+  try {
+    const devices = await api("/api/devices");
+    if (shown !== screenNumber()) return;
+    hideStatus(status);
+    const reload = () => loadDevices(list, status, shown);
+    list.replaceChildren(
+      ...(devices.length
+        ? devices.map((device) => deviceRow(device, status, reload))
+        : [el("li", { class: "status" }, t("No devices yet. Add one when you add a board."))]),
+    );
+  } catch (err) {
+    if (shown === screenNumber()) showStatus(status, err.message, true);
+  }
+}
+
+// The screen is drawn first, from what needs no server; the devices fill in after.
 export async function render(container) {
-  const shown = screenNumber();
   const status = el("p", { class: "error hidden", "aria-live": "polite" });
   const list = el("ul", { class: "device-list" });
-  const reload = () => render(container);
-  const devices = await api("/api/devices");
-  if (shown !== screenNumber()) return;
-  list.replaceChildren(
-    ...(devices.length
-      ? devices.map((device) => deviceRow(device, status, reload))
-      : [el("li", { class: "status" }, t("No devices yet. Add one when you add a board."))]),
-  );
   container.replaceChildren(
     el("h2", {}, t("Settings")),
     languageSection(),
     el("section", { class: "panel" }, el("h3", {}, t("Devices")), list, status),
   );
+  await loadDevices(list, status, screenNumber());
 }
