@@ -52,6 +52,8 @@ export const FR = {
   "No bag": "Aucun sac",
   "New bag": "Nouveau sac",
   "New bag label": "Libellé du nouveau sac",
+  "Save new device": "Enregistrer le nouvel appareil",
+  "Save new bag": "Enregistrer le nouveau sac",
   "Fill in: {field}": "À remplir : {field}",
   "Take photo": "Prendre une photo",
   Upload: "Téléverser",

@@ -262,3 +262,45 @@ def test_counts_in_texts_have_a_singular():
     for one, many in (("{n} board", "{n} boards"), ("{n} part", "{n} parts"), ("{n} supply", "{n} supplies")):
         assert french_has(one) and french_has(many)
     assert 'plural(n, t("{n} board"), t("{n} boards"))' in SETTINGS_JS
+
+
+# --- Review fixes ---
+
+
+@pytest.mark.parametrize("address", ["/bag/Shelf%202%2Fleft", "/bag/Shelf 2/left", "/bag/Shelf%202/left", "/bag/B7"])
+def test_a_bag_label_with_a_slash_opens_the_page(client, address):
+    response = client.get(address)
+    assert response.status_code == 200
+    assert response.text == client.get("/").text
+
+
+def test_bag_addresses_round_trip_a_slash():
+    # bagPath() encodes the label, the router decodes it again.
+    assert "encodeURIComponent(label)" in CORE_WIDGETS.read_text(encoding="utf-8")
+    main_js = (FRONTEND / "js/main.js").read_text(encoding="utf-8")
+    assert re.search(r"/\^\\/bag\\/\(\.\+\)\$/", main_js) and "decodeURIComponent(found[1])" in main_js
+
+
+def test_double_taps_cannot_save_twice():
+    board = VIEWS["board.js"]
+    submit = board.split('addPart.addEventListener("submit"', 1)[1].split("// --- Save and next", 1)[0]
+    # The form is read before the job is queued (a first tap empties it), and the button waits.
+    assert submit.index("newPart.read()") < submit.index("queue(")
+    assert "addPartButton.disabled = true" in submit and "addPartButton.disabled = false" in submit
+    for name in ("add.js",):
+        forms = VIEWS[name].split('form.addEventListener("submit"')[1:]
+        assert len(forms) == 2  # a board and a supply
+        for form in forms:
+            body = form.split("return form;", 1)[0]
+            assert "save.disabled = true" in body and "save.disabled = false" in body, name
+
+
+def test_a_new_device_or_bag_on_the_board_can_be_saved_without_editing_its_name():
+    widgets = CORE_WIDGETS.read_text(encoding="utf-8")
+    # A visible, labelled button commits the prefilled name (no edit, no "change" event).
+    assert 'el("button", { type: "button" }, saveLabel)' in widgets
+    assert "saveNew?.addEventListener" in widgets
+    for label in ("Save new device", "Save new bag"):
+        assert french_has(label)
+    board = VIEWS["board.js"]
+    assert "devicePicker(devices, board.device_id, (value)" in board and "bagPicker(bags, board.bag_id, (value)" in board

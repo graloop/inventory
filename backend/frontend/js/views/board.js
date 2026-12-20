@@ -213,23 +213,23 @@ export async function render(container, { id }) {
   countParts();
 
   const newPart = partFields();
-  const addPart = el(
-    "form",
-    { class: "panel" },
-    el("h3", {}, t("Add part")),
-    newPart.element,
-    el("button", { type: "submit" }, t("Add part")),
-  );
+  const addPartButton = el("button", { type: "submit" }, t("Add part"));
+  const addPart = el("form", { class: "panel" }, el("h3", {}, t("Add part")), newPart.element, addPartButton);
   addPart.addEventListener("submit", (e) => {
     e.preventDefault();
+    // Read now, not when the job runs: by then a first tap has emptied the form, and a second would add a blank part.
+    const body = newPart.read();
+    addPartButton.disabled = true;
     queue(async () => {
       hideStatus(status);
       try {
-        list.append(partRow(await api(`/api/boards/${id}/parts`, json("POST", newPart.read()))));
+        list.append(partRow(await api(`/api/boards/${id}/parts`, json("POST", body))));
         countParts();
         newPart.fill();
       } catch (err) {
         failed(err);
+      } finally {
+        addPartButton.disabled = false;
       }
     });
   });

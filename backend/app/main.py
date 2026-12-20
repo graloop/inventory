@@ -75,7 +75,7 @@ _LOCAL_ASSET = re.compile(r'(src|href)="/([\w/.-]+\.(?:js|css))"')
 @app.get("/supplies", include_in_schema=False)
 @app.get("/supply/{supply_id}", include_in_schema=False)
 @app.get("/bags", include_in_schema=False)
-@app.get("/bag/{label}", include_in_schema=False)
+@app.get("/bag/{label:path}", include_in_schema=False)  # a label can hold "/" ("Shelf 2/left")
 @app.get("/settings", include_in_schema=False)
 def index():
     """index.html with ?v=<mtime> on the files it links: any change gives a new

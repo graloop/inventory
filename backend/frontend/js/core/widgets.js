@@ -33,14 +33,18 @@ const NEW = "new";
 // box for its name (`prefill` can fill it: the next bag label).
 //   value()     the chosen id, or null for none; first creates the new one if one was asked for
 //   onCommit    (optional) called with value when the choice is final, to save it right away
+//               (on choosing, on leaving the new name's box, or on its Save button)
 //   create(name) -> Promise of { id, text }, called by value() for a new one
-export function picker({ label, items, none, add, newLabel, selected = null, create, prefill, onCommit }) {
+export function picker({ label, items, none, add, newLabel, saveLabel, selected = null, create, prefill, onCommit }) {
   const menu = select(
     [["", none], ...items.map((item) => [item.id, item.text]), [NEW, add]],
     selected === null ? "" : selected,
   );
   const name = el("input", { type: "text", maxlength: "100" });
-  const nameField = field(newLabel, name);
+  // With onCommit (editing something that already exists) a button saves the new one, so
+  // accepting the prefilled name works too: no edit means no "change" event.
+  const saveNew = onCommit && el("button", { type: "button" }, saveLabel);
+  const nameField = el("div", { class: "picker" }, field(newLabel, name), saveNew);
   nameField.classList.add("hidden");
 
   async function value() {
@@ -63,6 +67,7 @@ export function picker({ label, items, none, add, newLabel, selected = null, cre
     name.focus();
   });
   name.addEventListener("change", () => onCommit?.(value));
+  saveNew?.addEventListener("click", () => onCommit(value));
   return { element: el("div", { class: "picker" }, field(label, menu), nameField), value };
 }
 
@@ -74,6 +79,7 @@ export function devicePicker(devices, selected, onCommit) {
     none: t("No device"),
     add: t("New device…"),
     newLabel: t("New device name"),
+    saveLabel: t("Save new device"),
     selected,
     create: (name) => api("/api/devices", json("POST", { name })).then((d) => ({ id: d.id, text: d.name })),
     onCommit,
@@ -87,6 +93,7 @@ export function bagPicker(bags, selected, onCommit) {
     none: t("No bag"),
     add: t("New bag"),
     newLabel: t("New bag label"),
+    saveLabel: t("Save new bag"),
     selected,
     // The next free label (B1, B2...), which can be changed before saving.
     prefill: () => api("/api/bags/next-label").then((r) => r.label),

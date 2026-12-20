@@ -24,19 +24,13 @@ function boardForm({ devices, bags }, done, status) {
   const device = devicePicker(devices, null);
   const bag = bagPicker(bags, null);
   const photos = photoChooser();
-  const form = el(
-    "form",
-    {},
-    field(t("Board name"), name),
-    device.element,
-    bag.element,
-    photos.element,
-    el("button", { type: "submit" }, t("Save board")),
-  );
+  const save = el("button", { type: "submit" }, t("Save board"));
+  const form = el("form", {}, field(t("Board name"), name), device.element, bag.element, photos.element, save);
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     hideStatus(status);
     done.replaceChildren();
+    save.disabled = true; // a second tap while the first is on its way would save a second one
     try {
       const body = filesForm(photos.files, {
         name: name.value,
@@ -55,6 +49,8 @@ function boardForm({ devices, bags }, done, status) {
       photos.clear(); // the device and the bag stay: the next board is often from the same bag
     } catch (err) {
       showStatus(status, err.message, true);
+    } finally {
+      save.disabled = false;
     }
   });
   return form;
@@ -70,6 +66,7 @@ function supplyForm({ bags }, done, status) {
   const amount = select([["", t("No amount")], ...AMOUNTS.map((key) => [key, kindLabel(key)])], "");
   const bag = bagPicker(bags, null);
   const photos = photoChooser();
+  const save = el("button", { type: "submit" }, t("Save supply"));
   // A supply has a count or an amount, never both: filling one empties the other.
   count.addEventListener("input", () => count.value && (amount.value = ""));
   amount.addEventListener("change", () => amount.value && (count.value = ""));
@@ -82,12 +79,13 @@ function supplyForm({ bags }, done, status) {
     field(t("Amount"), amount),
     bag.element,
     photos.element,
-    el("button", { type: "submit" }, t("Save supply")),
+    save,
   );
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     hideStatus(status);
     done.replaceChildren();
+    save.disabled = true; // a second tap while the first is on its way would save a second one
     try {
       const made = await api(
         "/api/supplies",
@@ -112,6 +110,8 @@ function supplyForm({ bags }, done, status) {
       photos.clear();
     } catch (err) {
       showStatus(status, err.message, true);
+    } finally {
+      save.disabled = false;
     }
   });
   return form;
