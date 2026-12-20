@@ -193,7 +193,7 @@ def restore(data_dir: str, file: str, say=print, now: datetime.datetime | None =
                     os.rename(dst, src)
             except OSError:
                 keep_work = True  # the old files may still be in there: never delete them
-                where = f"in {saved}" if saved else f"in {old}"
+                where = f"in {saved}, and the half-moved files are kept in {work}" if saved else f"in {old}"
                 raise SystemExit(
                     f"Restore failed while swapping the files ({error}) and couldn't be undone. "
                     f"Your previous data is {where}."

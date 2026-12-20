@@ -71,8 +71,8 @@ run `docker`).
 
    `${TAG:-latest}` is read from your server's shell, not from Portainer: if you never set `TAG`
    on the stack, leave the command as it is (it means `latest`). If your stack sets `TAG` in
-   Portainer, type the same value in front, e.g. `TAG=0.1.0 docker run ...`, so the code that
-   restores is the code that wrote the backup.
+   Portainer, first run `export TAG=0.1.0` (with your stack's value) on its own line, then the
+   commands above, so the code that restores is the code that wrote the backup.
 
    If the backup is only in your outside folder (not in the volume), add
    `-v /mnt/backups/inventory:/backup:ro` before the image name and give `/backup/inventory-2026-12-19.tar.gz`
@@ -85,7 +85,7 @@ run `docker`).
    day. Look at a few boards and open a photo.
 6. **To undo**, stop the stack and run the same command with the file the restore named in its
    step 3, `inventory-before-restore-<date>-<time>.tar.gz`: that is your data as it was just
-   before the restore (if the database was damaged, it says so and saves the files as they were, so
+   before the restore (if the database was damaged or missing, it says so and saves the files as they were, so
    nothing is lost). These files are never deleted by the daily backups; delete them by hand
    once you're sure.
 
