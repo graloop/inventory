@@ -30,6 +30,36 @@ def test_search_needs_every_word_ignores_case_and_accents(client):
     assert _titles(client, "  ") == []
 
 
+def test_search_finds_kind_names_in_french_and_numbers_with_a_space(client):
+    # Claude writes "5 V regulator" in English; the French page searches "régulateur 5V".
+    client.post(f"/api/boards/{_board(client)}/parts", json={"kind": "regulator", "description": "5 V regulator"})
+    _supply(client, kind="brass_insert", spec="M3 x 5 x 4", amount="lots")
+
+    assert _titles(client, "régulateur 5V") == ["5 V regulator"]
+    assert _titles(client, "regulator 5v") == ["5 V regulator"]
+    assert _titles(client, "insert laiton m3") == ["M3 x 5 x 4"]
+    assert _titles(client, "brass insert") == ["M3 x 5 x 4"]
+    assert _titles(client, "condensateur") == []
+
+
+def test_kind_names_match_the_page():
+    # The page's labels live in kinds.js and fr.js; search must use the same words.
+    import re
+    from pathlib import Path
+
+    from app.kinds import KIND_NAMES, PART_KINDS, SUPPLY_KINDS
+
+    core = Path(__file__).parents[1] / "frontend" / "js" / "core"
+    english = dict(re.findall(r'^  (\w+): t\("([^"]+)"\)', (core / "kinds.js").read_text(), re.M))
+    french = {
+        k.strip('"'): v for k, v in re.findall(r'^  ("[^"]+"|\w+): "([^"]+)"', (core / "fr.js").read_text(), re.M)
+    }
+    assert set(KIND_NAMES) == set(PART_KINDS) | set(SUPPLY_KINDS)
+    for key, (en, fr) in KIND_NAMES.items():
+        assert english[key] == en, key
+        assert french[en] == fr, key
+
+
 def test_search_finds_parts_and_supplies_with_their_bag(client):
     device = client.post("/api/devices", json={"name": "Ender 3"}).json()
     bag = client.post("/api/bags", json={}).json()

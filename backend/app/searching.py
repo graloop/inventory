@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
 from .database import fold
+from .kinds import KIND_NAMES
 from .models import Bag, Board, Part, Supply
 
 
@@ -26,19 +27,25 @@ class Hit:
 def matches(query: str, *fields: str | None) -> bool:
     """Every word of the query is somewhere in the fields; case and accents don't count."""
     text = fold(" ".join(f for f in fields if f))
-    return all(word in text for word in fold(query).split())
+    squeezed = text.replace(" ", "")  # so "5v" finds "5 V"
+    return all(word in text or word in squeezed for word in fold(query).split())
+
+
+def kind_words(kind: str) -> str:
+    """The kind's key and its English and French names, all searchable."""
+    return " ".join((kind, *KIND_NAMES.get(kind, ())))
 
 
 def part_matches(query: str, part: Part) -> bool:
     device = part.board.device
     return matches(
-        query, part.marking, part.part_number, part.designator, part.kind, part.description,
+        query, part.marking, part.part_number, part.designator, kind_words(part.kind), part.description,
         part.board.name, device.name if device else None,
     )  # fmt: skip
 
 
 def supply_matches(query: str, supply: Supply) -> bool:
-    return matches(query, supply.kind, supply.spec, supply.notes)
+    return matches(query, kind_words(supply.kind), supply.spec, supply.notes)
 
 
 def supply_used_up(supply: Supply) -> bool:
