@@ -56,9 +56,13 @@ class Board(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
 
     device: Mapped[Device | None] = relationship(back_populates="boards")
-    parts: Mapped[list["Part"]] = relationship(back_populates="board", passive_deletes=True)
+    # delete-orphan so deleting a board whose collections are loaded deletes the rows too
+    # (passive_deletes alone would try to null board_id); passive_deletes skips loading them otherwise.
+    parts: Mapped[list["Part"]] = relationship(
+        back_populates="board", cascade="all, delete-orphan", passive_deletes=True
+    )
     photos: Mapped[list["Photo"]] = relationship(
-        back_populates="board", foreign_keys="Photo.board_id", passive_deletes=True
+        back_populates="board", foreign_keys="Photo.board_id", cascade="all, delete-orphan", passive_deletes=True
     )
 
     @property
@@ -81,7 +85,7 @@ class Supply(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
 
     photos: Mapped[list["Photo"]] = relationship(
-        back_populates="supply", foreign_keys="Photo.supply_id", passive_deletes=True
+        back_populates="supply", foreign_keys="Photo.supply_id", cascade="all, delete-orphan", passive_deletes=True
     )
 
     @property

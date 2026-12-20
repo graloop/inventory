@@ -42,9 +42,21 @@ def test_deleting_a_board_deletes_its_parts_and_photo_rows(db):
         ]
     )
     db.commit()
+    assert len(board.parts) == 1 and len(board.photos) == 1  # loaded: the cascade must still work
     db.delete(board)
     db.commit()
     assert db.query(models.Part).count() == 0
+    assert db.query(models.Photo).count() == 0
+
+
+def test_deleting_a_supply_deletes_its_photo_rows(db):
+    supply = models.Supply(kind="screw")
+    supply.photos.append(models.Photo(file_name="a.jpg", sha256="b" * 64, width=1, height=1))
+    db.add(supply)
+    db.commit()
+    assert len(supply.photos) == 1
+    db.delete(supply)
+    db.commit()
     assert db.query(models.Photo).count() == 0
 
 
