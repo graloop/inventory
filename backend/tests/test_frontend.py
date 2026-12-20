@@ -304,3 +304,13 @@ def test_a_new_device_or_bag_on_the_board_can_be_saved_without_editing_its_name(
         assert french_has(label)
     board = VIEWS["board.js"]
     assert "devicePicker(devices, board.device_id, (value)" in board and "bagPicker(bags, board.bag_id, (value)" in board
+
+
+def test_a_new_device_or_bag_is_created_once_however_it_is_asked_for():
+    # The name's box, the Save button and a double tap can all call value() while the create runs.
+    widgets = CORE_WIDGETS.read_text(encoding="utf-8")
+    value = widgets.split("async function value()", 1)[1].split('menu.addEventListener("change"', 1)[0]
+    assert "if (creating) return creating;" in value
+    assert value.index("if (creating) return creating;") < value.index("create(text)")
+    assert "saveNew.disabled = true" in value and "saveNew.disabled = false" in value
+    assert ".finally(" in value  # re-enabled after an error too

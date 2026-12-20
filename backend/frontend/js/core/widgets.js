@@ -47,16 +47,28 @@ export function picker({ label, items, none, add, newLabel, saveLabel, selected 
   const nameField = el("div", { class: "picker" }, field(newLabel, name), saveNew);
   nameField.classList.add("hidden");
 
+  // The create in flight. The name's box, the Save button and a double tap can all ask for
+  // the value at once: they wait for this one create instead of each making a device or bag.
+  let creating = null;
   async function value() {
+    if (creating) return creating;
     if (menu.value !== NEW) return menu.value === "" ? null : Number(menu.value);
     const text = name.value.trim();
     if (!text) throw new Error(t("Fill in: {field}", { field: newLabel }));
-    const made = await create(text);
-    menu.insertBefore(el("option", { value: String(made.id) }, made.text), menu.lastElementChild);
-    menu.value = String(made.id);
-    nameField.classList.add("hidden");
-    name.value = "";
-    return made.id;
+    if (saveNew) saveNew.disabled = true;
+    creating = create(text)
+      .then((made) => {
+        menu.insertBefore(el("option", { value: String(made.id) }, made.text), menu.lastElementChild);
+        menu.value = String(made.id);
+        nameField.classList.add("hidden");
+        name.value = "";
+        return made.id;
+      })
+      .finally(() => {
+        creating = null;
+        if (saveNew) saveNew.disabled = false; // also after an error, so it can be tried again
+      });
+    return creating;
   }
 
   menu.addEventListener("change", async () => {
