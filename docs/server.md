@@ -5,8 +5,8 @@ stack and is only reachable on the home network.
 
 > **Home network only.** The page has no login: anyone who can open it can change your
 > inventory and see your photos. So **never forward port 8040 on the router**, and never point a
-> tunnel or a public host name at the page. (Reaching it away from home, with Tailscale, comes in
-> stage 5; see [safety.md](safety.md).)
+> tunnel or a public host name at the page. (To reach it away from home, use Tailscale; see
+> [safety.md](safety.md#away-from-home-tailscale-only).)
 >
 > **The one exception** is Claude's connector: a separate public host name, `MCP_HOST`
 > (`inventory-mcp.graloop.com`), through a Cloudflare tunnel. On it the app only answers `/mcp` and
@@ -154,6 +154,20 @@ password. The page itself stays home-network only. What that means for safety is
    "Do I have an A4988?".
 
 Every tool of this connector only reads, so there is nothing to set to "Needs approval".
+
+## 7. Backups and Tailscale
+
+- **Daily backup** of the database and photos, with cron: add this line with `crontab -e` on the
+  server (paths are yours; steps and restore in [safety.md](safety.md#backups)):
+
+  ```
+  15 3 * * * /home/me/inventory/scripts/backup.sh /mnt/backups/inventory >> /home/me/inventory-backup.log 2>&1
+  ```
+
+- **Away from home**: install Tailscale on the server and the phone, then open
+  `http://<the server's Tailscale name>:8040`. Never forward 8040 on the router; the connector's
+  host name stays the only thing on the internet
+  ([safety.md](safety.md#away-from-home-tailscale-only)).
 
 ## If something doesn't work
 
