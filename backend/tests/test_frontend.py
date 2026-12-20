@@ -1,0 +1,180 @@
+# The page itself: that it's served at its addresses, and that nothing is left
+# untranslated. The French list is easy to forget, so a test keeps it honest.
+
+import pathlib
+import re
+from html.parser import HTMLParser
+
+import pytest
+
+from app.kinds import AMOUNTS, PART_KINDS, SUPPLY_KINDS
+from app.version import VERSION
+
+ROOT = pathlib.Path(__file__).parent.parent
+FRONTEND = ROOT / "frontend"
+FR_SOURCE = (FRONTEND / "js/core/fr.js").read_text(encoding="utf-8")
+JS_FILES = [p for p in (FRONTEND / "js").rglob("*.js") if p.name != "fr.js"]
+JS_SOURCE = "\n".join(p.read_text(encoding="utf-8") for p in JS_FILES)
+# Same in both languages, or not language at all.
+NOT_TRANSLATED = {"Inventory", "graloop", "gral", "p", "×", "English", "Français", "Inventory v__APP_VERSION__"}
+# Every address the page answers (the router in js/main.js shows the right screen for each).
+PAGE_ADDRESSES = ["/", "/?q=m3", "/?unread=1", "/board/5", "/add", "/supplies", "/supply/5", "/bags", "/bag/B7", "/settings"]
+
+
+def french_has(text: str) -> bool:
+    bare = text.replace("\\", "")
+    keys = re.findall(r'^\s*(?:"((?:[^"\\]|\\.)*)"|\'((?:[^\'\\]|\\.)*)\'|(\w+)):', FR_SOURCE, re.M)
+    return any(bare == (a or b or c).replace("\\", "") for a, b, c in keys)
+
+
+class VisibleText(HTMLParser):
+    SKIPPED = {"script", "style", "svg"}
+
+    def __init__(self):
+        super().__init__()
+        self.depth = 0
+        self.found = set()
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.SKIPPED:
+            self.depth += 1
+        for name, value in attrs:
+            if name in ("placeholder", "aria-label", "title", "alt") and value:
+                self.found.add(value)
+
+    def handle_endtag(self, tag):
+        if tag in self.SKIPPED:
+            self.depth -= 1
+
+    def handle_data(self, data):
+        text = " ".join(data.split())
+        if text and not self.depth:
+            self.found.add(text)
+
+
+def test_every_index_html_text_has_french():
+    parser = VisibleText()
+    parser.feed((FRONTEND / "index.html").read_text(encoding="utf-8"))
+    missing = {text for text in parser.found - NOT_TRANSLATED if not french_has(text)}
+    assert not missing
+
+
+def test_every_script_string_has_french():
+    strings = re.findall(r"\bt\(\s*(?:\"((?:[^\"\\]|\\.)*)\"|'((?:[^'\\]|\\.)*)')", JS_SOURCE)
+    assert strings
+    missing = {a or b for a, b in strings if not french_has(a or b)}
+    assert not missing
+
+
+def test_every_server_message_has_french():
+    source = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "app").rglob("*.py"))
+    messages = re.findall(r'FileRejected\("([^"]+)"\)', source)
+    messages += re.findall(r'HTTPException\(\s*(?:status\.HTTP_\w+|\d+),\s*"([^"]+)"', source)
+    assert len(messages) > 10
+    missing = {m for m in messages if not french_has(m)}
+    assert not missing
+
+
+def test_index_is_served_with_versioned_assets(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "Inventory" in response.text
+    assert re.search(r'src="/js/main\.js\?v=\d+"', response.text)
+    assert re.search(r'href="/css/base\.css\?v=\d+"', response.text)
+
+
+@pytest.mark.parametrize("address", PAGE_ADDRESSES)
+def test_every_page_address_opens_the_same_page(client, address):
+    response = client.get(address)
+    assert response.status_code == 200
+    assert response.text == client.get("/").text
+
+
+def test_the_graloop_logo_is_at_the_top(client):
+    html = client.get("/").text
+    assert '<span class="logo" role="img" aria-label="graloop">gral<svg' in html
+    assert html.index('class="logo"') < html.index("<main>")
+
+
+def test_the_top_bar_has_the_four_tabs(client):
+    html = client.get("/").text
+    for tab in ("tab-boards", "tab-supplies", "tab-bags", "tab-search"):
+        assert f'id="{tab}"' in html
+
+
+def test_scripts_and_styles_are_served(client):
+    for path in ("/js/main.js", "/css/base.css", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon.svg"):
+        assert client.get(path).status_code == 200, path
+
+
+def test_every_module_a_script_imports_exists():
+    for script in JS_FILES:
+        for target in re.findall(r'(?:from |import )"(\.[^"]+)"', script.read_text(encoding="utf-8")):
+            assert (script.parent / target).resolve().exists(), f"{script.name} -> {target}"
+
+
+def test_scripts_never_build_html_from_strings():
+    # A part's marking comes from outside: it must only ever go in as text.
+    assert "innerHTML" not in JS_SOURCE
+    assert "insertAdjacentHTML" not in JS_SOURCE
+
+
+def test_scripts_never_use_browser_popups():
+    # A pop-up would also stop the Claude extension, which can't answer one.
+    assert not re.search(r"\b(?:confirm|alert|prompt)\(", JS_SOURCE)
+
+
+def test_every_kind_has_a_label_in_the_scripts():
+    kinds_js = (FRONTEND / "js/core/kinds.js").read_text(encoding="utf-8")
+    for kind in (*PART_KINDS, *SUPPLY_KINDS, *AMOUNTS):
+        assert re.search(rf"\b{kind}:", kinds_js), kind
+
+
+CSS = {p.name: p.read_text(encoding="utf-8") for p in (FRONTEND / "css").glob("*.css")}
+
+
+def _tokens(block_start: str) -> set[str]:
+    block = CSS["base.css"].split(block_start, 1)[1].split("}", 1)[0]
+    return set(re.findall(r"(--[\w-]+):", block))
+
+
+def test_pink_colours():
+    base = CSS["base.css"]
+    assert "--accent: #db2777" in base
+    assert "--nav-bg: #500724" in base
+    assert "stroke: #f472b6" in base  # the loop on the dark bar
+
+
+def test_night_mode_sets_every_colour_the_day_sets():
+    day, night = _tokens(":root {"), _tokens(':root[data-theme="dark"] {')
+    assert len(day) > 15
+    assert day == night
+
+
+def test_screen_styles_only_use_the_colour_settings():
+    # A colour written straight into these files would stay the same at night.
+    # White text on a pink button reads well in both.
+    for name, css in CSS.items():
+        if name == "base.css":
+            continue
+        colours = set(re.findall(r"#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)", css))
+        assert colours <= {"#fff"}, (name, colours)
+
+
+def test_night_mode_is_set_before_the_page_is_drawn(client):
+    html = client.get("/").text
+    head = html.split("</head>", 1)[0]
+    assert "dataset.theme" in head
+    assert "inv_theme" in head
+    assert head.index("dataset.theme") < head.index("stylesheet")
+    assert 'id="theme-switch"' in html and 'role="switch"' in html
+    assert "#500724" in head  # theme-color
+
+
+def test_api_docs_are_off_by_default(client):
+    assert client.get("/docs").status_code == 404
+    assert client.get("/openapi.json").status_code == 404
+
+
+def test_version_shows_in_settings(client):
+    assert f"Inventory v{VERSION}<" in client.get("/").text

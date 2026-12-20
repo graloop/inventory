@@ -71,7 +71,12 @@ _LOCAL_ASSET = re.compile(r'(src|href)="/([\w/.-]+\.(?:js|css))"')
 @app.get("/", include_in_schema=False)
 @app.get("/index.html", include_in_schema=False)
 @app.get("/board/{board_id}", include_in_schema=False)
+@app.get("/add", include_in_schema=False)
+@app.get("/supplies", include_in_schema=False)
+@app.get("/supply/{supply_id}", include_in_schema=False)
+@app.get("/bags", include_in_schema=False)
 @app.get("/bag/{label}", include_in_schema=False)
+@app.get("/settings", include_in_schema=False)
 def index():
     """index.html with ?v=<mtime> on the files it links: any change gives a new
     URL, so no browser can keep running a stale copy."""

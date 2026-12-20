@@ -1,0 +1,95 @@
+// The French words, looked up by their English text (see i18n.js).
+// backend/tests/test_frontend.py fails when a string has no French here.
+
+export const FR = {
+  // index.html
+  Settings: "Réglages",
+  "Night mode": "Mode nuit",
+  Views: "Vues",
+  Boards: "Cartes",
+  Supplies: "Fournitures",
+  Bags: "Sacs",
+  Search: "Recherche",
+
+  // Screens
+  Board: "Carte",
+  Add: "Ajouter",
+  Supply: "Fourniture",
+  Bag: "Sac",
+  Language: "Langue",
+  Devices: "Appareils",
+  Delete: "Supprimer",
+  "{n} board": "{n} carte",
+  "{n} boards": "{n} cartes",
+  "Name of {name}": "Nom de {name}",
+  "A device needs a name.": "Un appareil doit avoir un nom.",
+  "Click again: its {boards} move to No device": "Cliquez encore : ses {boards} passent à Aucun appareil",
+  "Click again to delete": "Cliquez encore pour supprimer",
+  "Delete the device {name}": "Supprimer l'appareil {name}",
+  "No devices yet. Add one when you add a board.":
+    "Aucun appareil pour l'instant. Ajoutez-en un en ajoutant une carte.",
+
+  // Part kinds
+  IC: "Circuit intégré",
+  Microcontroller: "Microcontrôleur",
+  "Motor driver": "Pilote de moteur",
+  Regulator: "Régulateur",
+  MOSFET: "MOSFET",
+  Transistor: "Transistor",
+  Diode: "Diode",
+  Capacitor: "Condensateur",
+  Resistor: "Résistance",
+  Inductor: "Inductance",
+  Crystal: "Cristal",
+  Connector: "Connecteur",
+  Relay: "Relais",
+  Sensor: "Capteur",
+  Display: "Écran",
+  Module: "Module",
+  Fan: "Ventilateur",
+  Motor: "Moteur",
+  Heater: "Chauffage",
+
+  // Supply kinds
+  Screw: "Vis",
+  Nut: "Écrou",
+  Washer: "Rondelle",
+  "Brass insert": "Insert en laiton",
+  Standoff: "Entretoise",
+  Bearing: "Roulement",
+  Wire: "Fil",
+  "Heat shrink": "Gaine thermorétractable",
+  "Connector housing": "Boîtier de connecteur",
+  "Crimp terminal": "Cosse à sertir",
+  Magnet: "Aimant",
+  Spring: "Ressort",
+  Belt: "Courroie",
+  Other: "Autre",
+  Few: "Peu",
+  Some: "Quelques-uns",
+  Lots: "Beaucoup",
+
+  // Errors from api.js
+  "Can't reach the app. Check that it's running.": "Impossible de joindre l'application. Vérifiez qu'elle fonctionne.",
+  "The server didn't answer (error {status}). Try again in a minute.":
+    "Le serveur n'a pas répondu (erreur {status}). Réessayez dans une minute.",
+  "Error {status}": "Erreur {status}",
+
+  // Messages the server sends (backend/app/routers, storage.py)
+  "This file is empty.": "Ce fichier est vide.",
+  "This file is too big (15 MB maximum).": "Ce fichier est trop gros (15 Mo maximum).",
+  "This file isn't an image.": "Ce fichier n'est pas une image.",
+  "This image is damaged and can't be read.": "Cette image est abîmée et ne peut pas être lue.",
+  "Part not found.": "Composant introuvable.",
+  "More used than there are.": "Plus utilisés qu'il n'y en a.",
+  "Photo not found.": "Photo introuvable.",
+  "Unknown kind.": "Type inconnu.",
+  "Board not found.": "Carte introuvable.",
+  "Device not found.": "Appareil introuvable.",
+  "Bag not found.": "Sac introuvable.",
+  "A board needs a name.": "Une carte doit avoir un nom.",
+  "Supply not found.": "Fourniture introuvable.",
+  "A supply needs a count or an amount.": "Une fourniture a besoin d'un nombre ou d'une quantité.",
+  "Give a count or an amount, not both.": "Donnez un nombre ou une quantité, pas les deux.",
+  "This label is already used by another bag.": "Ce libellé est déjà utilisé par un autre sac.",
+};
