@@ -139,6 +139,8 @@ password. The page itself stays home-network only. What that means for safety is
    - `CLOUDFLARE_TUNNEL_TOKEN` = the token from step 2
    - `COMPOSE_PROFILES` = `tunnel` (starts the cloudflared container)
 
+   The hash contains `$` characters: put it in Portainer's **Environment variables** box, never paste it into the compose Web editor (compose would read each `$` as a variable and silently break the hash).
+
    Then **Update the stack** with **Re-pull image and redeploy** on. In `docker logs inventory` you
    should see `Claude's connector is on at https://inventory-mcp.graloop.com/mcp`. A setting that's
    wrong is said there too, and only keeps the connector off.

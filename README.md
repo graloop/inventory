@@ -43,8 +43,6 @@ Set in `.env` on the laptop, or as the stack's environment variables in Portaine
 | `MCP_PASSWORD_HASH` | `""` | scrypt hash of the connector password, from `python -m app.mcp.hashpw`. Never the password |
 | `MCP_TOKEN_DAYS` | `30` | How long Claude stays connected (refresh token). Access tokens last 1 h |
 
-Work in progress.
-
 ## License
 
 MIT, see [LICENSE](LICENSE).
