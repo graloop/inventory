@@ -1,0 +1,97 @@
+# Photos: adding them to a board, supply or bag (the same per-file steps for all
+# three), and serving or deleting any photo by its id. The files are never served
+# directly: only this API hands them out.
+
+import hashlib
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile, status
+from fastapi.responses import FileResponse
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from .. import storage
+from ..database import get_db
+from ..models import Bag, Board, Photo, Supply
+from ..schemas import FileResult
+
+router = APIRouter(prefix="/api", tags=["photos"])
+
+SMALL_SIDE = 480  # px, the longest side of ?size=small
+
+
+def _add_file(db: Session, upload: UploadFile, owner: dict) -> FileResult:
+    filename = upload.filename or "file"
+    # One byte over the limit is enough to know it's too big.
+    data = upload.file.read(storage.MAX_UPLOAD_BYTES + 1)
+    try:
+        checked = storage.check_file(data)
+        width, height = storage.image_size(data)
+        sha256 = hashlib.sha256(data).hexdigest()
+        if db.scalar(select(Photo.id).where(Photo.sha256 == sha256)) is not None:
+            return FileResult(filename=filename, status="duplicate")
+    except storage.FileRejected as err:
+        return FileResult(filename=filename, status="error", message=str(err))
+
+    stored_name = storage.save_file(data, checked.extension)
+    db.add(Photo(file_name=stored_name, sha256=sha256, width=width, height=height, **owner))
+    if "board_id" in owner:  # a new photo is something new for Claude to read
+        db.get(Board, owner["board_id"]).read_at = None
+    try:
+        db.commit()
+    except IntegrityError:
+        # The same file, sent twice at the same moment: the first one won.
+        db.rollback()
+        storage.delete_file(stored_name)
+        return FileResult(filename=filename, status="duplicate")
+    return FileResult(filename=filename, status="added")
+
+
+def add_photos(
+    db: Session,
+    files: list[UploadFile],
+    *,
+    board: Board | None = None,
+    supply: Supply | None = None,
+    bag: Bag | None = None,
+) -> list[FileResult]:
+    """Adds each file to the one owner given; a bad or repeated file doesn't stop the rest."""
+    owner = {k: o.id for k, o in (("board_id", board), ("supply_id", supply), ("bag_id", bag)) if o is not None}
+    return [_add_file(db, upload, owner) for upload in files]
+
+
+@router.post("/bags/{bag_id}/photos", response_model=list[FileResult])
+def add_bag_photos(bag_id: int, files: list[UploadFile], db: Session = Depends(get_db)):
+    bag = db.get(Bag, bag_id)
+    if bag is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Bag not found.")
+    return add_photos(db, files, bag=bag)
+
+
+def _get_or_404(db: Session, photo_id: int) -> Photo:
+    photo = db.get(Photo, photo_id)
+    if photo is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Photo not found.")
+    return photo
+
+
+@router.get("/photos/{photo_id}")
+def get_photo(photo_id: int, size: Literal["small"] | None = None, db: Session = Depends(get_db)):
+    photo = _get_or_404(db, photo_id)
+    extension = photo.file_name[photo.file_name.rfind(".") :]
+    try:
+        if size == "small" or extension == ".heic":  # browsers can't show HEIC
+            return Response(storage.as_jpeg(photo.file_name, SMALL_SIDE if size else None), media_type="image/jpeg")
+        return FileResponse(storage.file_path(photo.file_name), media_type=storage.MEDIA_TYPES[extension])
+    except FileNotFoundError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Photo not found.") from None
+
+
+@router.delete("/photos/{photo_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_photo(photo_id: int, db: Session = Depends(get_db)):
+    photo = _get_or_404(db, photo_id)
+    name = photo.file_name
+    db.delete(photo)  # the database leaves the parts that pointed to it with no photo
+    db.commit()
+    storage.delete_file(name)  # the file only once the row is really gone

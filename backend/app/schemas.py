@@ -2,6 +2,7 @@
 # against these and answers 422 when something doesn't fit.
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -96,3 +97,76 @@ class BagOut(BaseModel):
 class BagDetail(BagOut):
     boards: list[BagBoard]
     supplies: list[BagSupply]
+
+
+# --- Photos and boards ---
+
+
+class PhotoOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    width: int
+    height: int
+
+
+class FileResult(BaseModel):
+    """What happened to one uploaded file: one bad file never stops the others."""
+
+    filename: str
+    status: Literal["added", "duplicate", "error"]
+    message: str | None = None
+
+
+class BoardUpdate(BaseModel):
+    """No name means keep it; device_id / bag_id: null takes the board out of it."""
+
+    name: str | None = Field(default=None, max_length=100)
+    device_id: int | None = None
+    bag_id: int | None = None
+    notes: str | None = None
+
+    _name = field_validator("name", mode="before")(tidy_text)
+    _notes = field_validator("notes", mode="before")(tidy_text)
+
+
+class BoardOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    device_id: int | None
+    bag_id: int | None
+    notes: str | None
+    unread: bool
+    part_count: int
+    photos: list[PhotoOut]
+
+
+class PartOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    board_id: int
+    designator: str | None
+    marking: str | None
+    part_number: str | None
+    kind: str
+    description: str | None
+    qty: int
+    qty_used: int
+    needs_review: bool
+    photo_id: int | None
+
+
+class BoardDetail(BoardOut):
+    parts: list[PartOut]
+
+
+class BoardCreated(BaseModel):
+    board: BoardOut
+    files: list[FileResult]
+
+
+class ReadAnswer(BaseModel):
+    next_id: int | None

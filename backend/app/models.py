@@ -69,6 +69,10 @@ class Board(Base):
     def unread(self) -> bool:
         return self.read_at is None
 
+    @property
+    def part_count(self) -> int:
+        return len(self.parts)
+
 
 class Supply(Base):
     __tablename__ = "supplies"
