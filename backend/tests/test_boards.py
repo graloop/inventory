@@ -143,3 +143,33 @@ def test_deleting_a_board_removes_its_files(client, db):
     assert [p.board_id for p in db.query(models.Photo)] == [kept]
     assert db.query(models.Part).count() == 0
     assert client.delete(f"/api/boards/{board_id}").status_code == 404
+
+
+def test_unreadable_image_after_check_is_an_error_others_saved(client, db, monkeypatch):
+    real = storage.image_size
+    calls = []
+
+    def flaky(data):
+        calls.append(1)
+        if len(calls) == 1:
+            raise SyntaxError("broken file")  # what Pillow raises on some damaged files
+        return real(data)
+
+    monkeypatch.setattr(storage, "image_size", flaky)
+    body = _board(client, files=[photo("fake-board.jpg"), photo("fake-board.png")])
+
+    assert [f["status"] for f in body["files"]] == ["error", "added"]
+    assert body["files"][0]["message"]
+    assert db.query(models.Photo).count() == 1
+    assert len(os.listdir(storage.PHOTOS_DIR)) == 1
+
+
+def test_a_file_that_cannot_be_saved_is_an_error_and_leaves_nothing(client, db, monkeypatch):
+    def full_disk(data, extension):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(storage, "save_file", full_disk)
+    body = _board(client, files=[photo("fake-board.jpg")])
+
+    assert [f["status"] for f in body["files"]] == ["error"]
+    assert db.query(models.Photo).count() == 0

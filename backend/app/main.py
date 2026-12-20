@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import get_settings
 from .database import Base, add_missing_columns, engine
-from .routers import bags, boards, devices, photos
+from .routers import bags, boards, devices, parts, photos, search, supplies
 from .version import VERSION
 
 logging.basicConfig(level=logging.INFO)  # What the app says goes to `docker logs`.
@@ -43,6 +43,9 @@ app.include_router(devices.router)
 app.include_router(bags.router)
 app.include_router(boards.router)
 app.include_router(photos.router)
+app.include_router(parts.router)
+app.include_router(supplies.router)
+app.include_router(search.router)
 
 
 @app.get("/api/health")

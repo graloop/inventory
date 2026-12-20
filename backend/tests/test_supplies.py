@@ -1,0 +1,75 @@
+# The supplies API: things counted or just "lots", read or unread, with photos.
+
+import os
+from pathlib import Path
+
+import pytest
+
+from app import models, storage
+from app.database import SessionLocal
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture
+def db():
+    with SessionLocal() as session:
+        yield session
+
+
+def test_supply_with_count_or_amount(client):
+    counted = client.post("/api/supplies", json={"kind": "brass_insert", "spec": "M3 x 5", "qty": 40})
+    assert counted.status_code == 201, counted.text
+    assert (counted.json()["qty"], counted.json()["amount"], counted.json()["unread"]) == (40, None, False)
+
+    lots = client.post("/api/supplies", json={"kind": "wire", "spec": "22 AWG red", "amount": "lots"})
+    assert lots.status_code == 201
+    assert lots.json()["amount"] == "lots"
+
+    assert client.post("/api/supplies", json={"spec": "x", "amount": "tons"}).status_code == 422
+    assert client.post("/api/supplies", json={"spec": "x", "kind": "gizmo", "qty": 1}).status_code == 422
+    assert client.post("/api/supplies", json={"spec": "x", "qty": -1}).status_code == 422
+    assert client.post("/api/supplies", json={"spec": "x", "qty": 1, "bag_id": 9}).status_code == 404
+
+
+def test_supply_needs_an_amount_once_read(client):
+    # No spec yet: an unread supply, waiting for Claude to read its photo.
+    unread = client.post("/api/supplies", json={})
+    assert unread.status_code == 201
+    assert unread.json()["unread"] is True
+    assert [s["id"] for s in client.get("/api/supplies?unread=true").json()] == [unread.json()["id"]]
+
+    refused = client.post("/api/supplies", json={"spec": "M3 x 8 socket head"})
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == "A supply needs a count or an amount."
+
+    # Reading it means giving a count or an amount; 0 is a count (used up).
+    sid = unread.json()["id"]
+    assert client.patch(f"/api/supplies/{sid}", json={"spec": "M3 x 8"}).status_code == 422
+    done = client.patch(f"/api/supplies/{sid}", json={"spec": "M3 x 8", "qty": 0})
+    assert done.status_code == 200
+    assert done.json()["unread"] is False
+    assert client.get("/api/supplies?unread=true").json() == []
+    assert client.get("/api/supplies?kind=screw").json() == []
+    assert len(client.get("/api/supplies?kind=other").json()) == 1
+
+
+def test_supply_edit_and_delete_removes_its_photos(client, db):
+    sid = client.post("/api/supplies", json={}).json()["id"]
+    data = (FIXTURES / "fake-board.jpg").read_bytes()
+    added = client.post(f"/api/supplies/{sid}/photos", files=[("files", ("a.jpg", data, "image/jpeg"))])
+    assert [f["status"] for f in added.json()] == ["added"]
+    shown = client.get(f"/api/supplies/{sid}").json()
+    assert len(shown["photos"]) == 1
+    assert client.post("/api/supplies/99/photos", files=[("files", ("a.jpg", data, "image/jpeg"))]).status_code == 404
+
+    bag = client.post("/api/bags", json={}).json()
+    patched = client.patch(f"/api/supplies/{sid}", json={"bag_id": bag["id"], "notes": " box ", "qty": 5})
+    assert (patched.json()["bag_id"], patched.json()["notes"]) == (bag["id"], "box")
+
+    assert len(os.listdir(storage.PHOTOS_DIR)) == 1
+    assert client.delete(f"/api/supplies/{sid}").status_code == 204
+    assert os.listdir(storage.PHOTOS_DIR) == []
+    assert db.query(models.Photo).count() == 0
+    assert client.get(f"/api/supplies/{sid}").status_code == 404
+    assert client.delete(f"/api/supplies/{sid}").status_code == 404

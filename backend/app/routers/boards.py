@@ -59,7 +59,7 @@ def create_board(
 ):
     name = tidy_text(name)
     if name is None:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "A board needs a name.")
+        raise HTTPException(422, "A board needs a name.")
     _require_device_and_bag(db, device_id, bag_id)
     board = Board(name=name, device_id=device_id, bag_id=bag_id)
     db.add(board)

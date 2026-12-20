@@ -8,7 +8,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from .. import storage
@@ -33,18 +33,26 @@ def _add_file(db: Session, upload: UploadFile, owner: dict) -> FileResult:
             return FileResult(filename=filename, status="duplicate")
     except storage.FileRejected as err:
         return FileResult(filename=filename, status="error", message=str(err))
+    except (OSError, ValueError, SyntaxError):  # Pillow's ways of saying the file is damaged
+        return FileResult(filename=filename, status="error", message="This image is damaged and can't be read.")
 
-    stored_name = storage.save_file(data, checked.extension)
-    db.add(Photo(file_name=stored_name, sha256=sha256, width=width, height=height, **owner))
-    if "board_id" in owner:  # a new photo is something new for Claude to read
-        db.get(Board, owner["board_id"]).read_at = None
+    stored_name = None
     try:
+        stored_name = storage.save_file(data, checked.extension)
+        db.add(Photo(file_name=stored_name, sha256=sha256, width=width, height=height, **owner))
+        if "board_id" in owner:  # a new photo is something new for Claude to read
+            db.get(Board, owner["board_id"]).read_at = None
         db.commit()
     except IntegrityError:
         # The same file, sent twice at the same moment: the first one won.
         db.rollback()
         storage.delete_file(stored_name)
         return FileResult(filename=filename, status="duplicate")
+    except (OSError, SQLAlchemyError):
+        # One bad file never stops the others: forget this one, whatever was already saved.
+        db.rollback()
+        storage.delete_file(stored_name)
+        return FileResult(filename=filename, status="error", message="This file could not be saved.")
     return FileResult(filename=filename, status="added")
 
 

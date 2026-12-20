@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from .kinds import AMOUNTS, PART_KINDS, SUPPLY_KINDS
+
 
 def tidy_text(value):
     """Extra spaces and empty strings out: an empty field is no value."""
@@ -170,3 +172,78 @@ class BoardCreated(BaseModel):
 
 class ReadAnswer(BaseModel):
     next_id: int | None
+
+
+# --- Parts ---
+
+
+class PartCreate(BaseModel):
+    designator: str | None = Field(default=None, max_length=20)
+    marking: str | None = Field(default=None, max_length=100)
+    part_number: str | None = Field(default=None, max_length=100)
+    kind: Literal[PART_KINDS] = "other"
+    description: str | None = Field(default=None, max_length=200)
+    qty: int = Field(default=1, ge=1)
+    qty_used: int = Field(default=0, ge=0)
+    needs_review: bool = False
+    photo_id: int | None = None
+
+    _text = field_validator("designator", "marking", "part_number", "description", mode="before")(tidy_text)
+
+
+class PartUpdate(BaseModel):
+    """Only what changed. Saving by hand clears needs_review unless the body sets it."""
+
+    designator: str | None = Field(default=None, max_length=20)
+    marking: str | None = Field(default=None, max_length=100)
+    part_number: str | None = Field(default=None, max_length=100)
+    kind: Literal[PART_KINDS] | None = None
+    description: str | None = Field(default=None, max_length=200)
+    qty: int | None = Field(default=None, ge=1)
+    qty_used: int | None = Field(default=None, ge=0)
+    needs_review: bool | None = None
+    photo_id: int | None = None
+
+    _text = field_validator("designator", "marking", "part_number", "description", mode="before")(tidy_text)
+
+
+# --- Supplies ---
+
+
+class SupplyCreate(BaseModel):
+    kind: Literal[SUPPLY_KINDS] = "other"
+    spec: str | None = Field(default=None, max_length=200)  # empty: not read yet
+    qty: int | None = Field(default=None, ge=0)
+    amount: Literal[AMOUNTS] | None = None
+    bag_id: int | None = None
+    notes: str | None = None
+    needs_review: bool = False
+
+    _text = field_validator("spec", "notes", mode="before")(tidy_text)
+
+
+class SupplyUpdate(BaseModel):
+    kind: Literal[SUPPLY_KINDS] | None = None
+    spec: str | None = Field(default=None, max_length=200)
+    qty: int | None = Field(default=None, ge=0)
+    amount: Literal[AMOUNTS] | None = None
+    bag_id: int | None = None
+    notes: str | None = None
+    needs_review: bool | None = None
+
+    _text = field_validator("spec", "notes", mode="before")(tidy_text)
+
+
+class SupplyOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    kind: str
+    spec: str | None
+    qty: int | None
+    amount: str | None
+    bag_id: int | None
+    notes: str | None
+    needs_review: bool
+    unread: bool
+    photos: list[PhotoOut]
