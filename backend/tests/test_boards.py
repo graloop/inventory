@@ -4,6 +4,8 @@ import os
 from pathlib import Path
 
 import pytest
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
 
 from app import models, storage
 from app.database import SessionLocal
@@ -173,3 +175,19 @@ def test_a_file_that_cannot_be_saved_is_an_error_and_leaves_nothing(client, db, 
 
     assert [f["status"] for f in body["files"]] == ["error"]
     assert db.query(models.Photo).count() == 0
+    assert not os.path.exists(storage.PHOTOS_DIR) or os.listdir(storage.PHOTOS_DIR) == []
+
+
+def test_a_failed_commit_removes_the_file_already_saved(client, db, monkeypatch):
+    board_id = _board(client)["board"]["id"]
+
+    def broken_commit(self):
+        raise OperationalError("COMMIT", {}, Exception("database is locked"))
+
+    monkeypatch.setattr(Session, "commit", broken_commit)
+    added = client.post(f"/api/boards/{board_id}/photos", files=[photo("fake-board.jpg")])
+    monkeypatch.undo()
+
+    assert [f["status"] for f in added.json()] == ["error"]
+    assert db.query(models.Photo).count() == 0
+    assert os.listdir(storage.PHOTOS_DIR) == []

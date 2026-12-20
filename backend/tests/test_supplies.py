@@ -73,3 +73,18 @@ def test_supply_edit_and_delete_removes_its_photos(client, db):
     assert db.query(models.Photo).count() == 0
     assert client.get(f"/api/supplies/{sid}").status_code == 404
     assert client.delete(f"/api/supplies/{sid}").status_code == 404
+
+
+def test_a_supply_is_counted_or_by_amount_never_both(client):
+    sid = client.post("/api/supplies", json={"kind": "screw", "spec": "M3 x 8", "qty": 5}).json()["id"]
+
+    to_amount = client.patch(f"/api/supplies/{sid}", json={"amount": "lots"}).json()
+    assert (to_amount["qty"], to_amount["amount"]) == (None, "lots")
+    to_count = client.patch(f"/api/supplies/{sid}", json={"qty": 7}).json()
+    assert (to_count["qty"], to_count["amount"]) == (7, None)
+
+    both = client.patch(f"/api/supplies/{sid}", json={"qty": 1, "amount": "few"})
+    assert both.status_code == 422
+    assert both.json()["detail"] == "Give a count or an amount, not both."
+    assert client.post("/api/supplies", json={"spec": "x", "qty": 1, "amount": "few"}).status_code == 422
+    assert client.get(f"/api/supplies/{sid}").json()["qty"] == 7  # nothing half-saved

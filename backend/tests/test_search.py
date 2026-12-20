@@ -80,3 +80,11 @@ def test_used_up_parts_are_hidden_unless_asked(client):
     ]  # fmt: skip  (available first, then by title)
     with SessionLocal() as db:
         assert [h.title for h in searching.search(db, "zz", include_used=True)][-2:] == ["ZZ nut gone", "ZZ-used"]
+
+
+def test_unread_supplies_are_not_searched(client):
+    _supply(client, kind="screw")  # a photo waiting to be read: nothing to find yet
+    _supply(client, kind="screw", spec="M3 x 8", qty=2)
+
+    assert _titles(client, "screw") == ["M3 x 8"]
+    assert _titles(client, "screw", include_used="true") == ["M3 x 8"]

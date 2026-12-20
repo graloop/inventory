@@ -70,7 +70,7 @@ def search(db: Session, q: str, include_used: bool = False) -> list[Hit]:
 
     for supply in db.scalars(select(Supply)):
         used_up = supply_used_up(supply)
-        if (used_up and not include_used) or not supply_matches(q, supply):
+        if supply.unread or (used_up and not include_used) or not supply_matches(q, supply):
             continue
         title = supply.spec or supply.kind
         available = str(supply.qty) if supply.qty else supply.amount or ("" if supply.qty is None else "0")

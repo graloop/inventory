@@ -28,6 +28,16 @@ def _check(db: Session, spec: str | None, qty: int | None, amount: str | None, b
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Bag not found.")
 
 
+def _count_or_amount(changes: dict) -> None:
+    """Counted or by amount, never both: setting one clears the other."""
+    if changes.get("qty") is not None and changes.get("amount") is not None:
+        raise HTTPException(422, "Give a count or an amount, not both.")
+    if changes.get("amount") is not None:
+        changes.setdefault("qty", None)
+    elif changes.get("qty") is not None:
+        changes.setdefault("amount", None)
+
+
 @router.get("", response_model=list[SupplyOut])
 def list_supplies(kind: str | None = None, unread: bool = False, db: Session = Depends(get_db)):
     query = select(Supply).options(selectinload(Supply.photos)).order_by(Supply.id)
@@ -46,7 +56,9 @@ def get_supply(supply_id: int, db: Session = Depends(get_db)):
 @router.post("", response_model=SupplyOut, status_code=status.HTTP_201_CREATED)
 def create_supply(body: SupplyCreate, db: Session = Depends(get_db)):
     _check(db, body.spec, body.qty, body.amount, body.bag_id)
-    supply = Supply(**body.model_dump())
+    changes = body.model_dump()
+    _count_or_amount(changes)
+    supply = Supply(**changes)
     db.add(supply)
     db.commit()
     return supply
@@ -60,6 +72,7 @@ def update_supply(supply_id: int, body: SupplyUpdate, db: Session = Depends(get_
     for field in ("kind", "needs_review"):
         if changes.get(field, 0) is None:
             del changes[field]
+    _count_or_amount(changes)
     after = {f: changes.get(f, getattr(supply, f)) for f in ("spec", "qty", "amount", "bag_id")}
     _check(db, **after)
     changes.setdefault("needs_review", False)  # saved by hand: it has been looked at
