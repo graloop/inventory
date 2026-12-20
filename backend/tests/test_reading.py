@@ -60,9 +60,13 @@ def test_the_fake_boards_for_the_real_try_are_distinct():
 
 def test_save_and_next_refuses_an_empty_number_names_the_part_and_disables_the_button():
     saving = BOARD_JS[BOARD_JS.index("async function saveEveryPart") : BOARD_JS.index("// --- Save and next")]
-    assert 'inputs[key].value === ""' in saving and 't("Fill in a number.")' in saving
-    assert saving.index('value === ""') < saving.index("differs(row")  # first, then
-    assert saving.index('value === ""') < saving.index("json(\"PATCH\"")  # refused before anything is sent
+    assert 'inputs[key].value === ""' in saving
+    # the same check guards the Add part row, before it is created
+    assert saving.index("needNumbers(newPart)") < saving.index("await createPart(")
+    assert saving.count("needNumbers(") == 2  # a row, the Add part row
+    assert 't("Fill in a number.")' in saving
+    assert saving.index("needNumbers(row") < saving.index("differs(row")  # first, then
+    assert saving.index("needNumbers(row") < saving.index("json(\"PATCH\"")  # refused before anything is sent
     assert 't("Part {n}", { n: row.n })' in saving
     for source in (BOARD_JS, SUPPLY_JS):
         click = source[source.index("saveNext.addEventListener") :]

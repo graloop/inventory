@@ -199,12 +199,15 @@ export async function render(container, { id }) {
     let failure = null;
     // The first failure, said with the part it belongs to, so the reader knows which row to fix.
     const fail = (label, err) => (failure ??= new Error(`${label}: ${err.message}`));
+    const needNumbers = (fields) => {
+      for (const key of ["qty", "qty_used"])
+        if (fields.inputs[key].value === "") throw new Error(t("Fill in a number."));
+    };
     for (const row of [...rows]) {
       try {
         // read() makes an empty number 1 or 0; the blur handler refuses it, and so does this (even if it
         // then looks unchanged: a cleared box is never left as it was without saying so).
-        for (const key of ["qty", "qty_used"])
-          if (row.fields.inputs[key].value === "") throw new Error(t("Fill in a number."));
+        needNumbers(row.fields);
         const body = row.fields.read();
         if (!differs(row, body)) continue;
         row.part = await api(`/api/parts/${row.part.id}`, json("PATCH", body));
@@ -215,6 +218,7 @@ export async function render(container, { id }) {
     }
     if (newPart.inputs.marking.value.trim() || newPart.inputs.part_number.value.trim()) {
       try {
+        needNumbers(newPart); // same refusal as a row: an empty box would be saved as 1 or 0
         await createPart(newPart.read());
       } catch (err) {
         fail(t("Add part"), err);
