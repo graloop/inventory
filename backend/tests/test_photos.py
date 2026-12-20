@@ -49,6 +49,49 @@ def test_other_photos_are_served_as_they_were_saved(client):
     assert client.get("/api/photos/99").status_code == 404
 
 
+CACHE = "private, max-age=31536000, immutable"
+
+
+def test_every_photo_answer_can_be_cached_for_good(client):
+    for name in ("fake-board.jpg", "fake-board.heic"):
+        photo_id = _board_photo(client, name)
+        for query in ("", "?size=small"):
+            assert client.get(f"/api/photos/{photo_id}{query}").headers["cache-control"] == CACHE
+
+
+def test_the_smaller_copies_are_made_once_and_kept_on_disk(client, monkeypatch):
+    jpg = _board_photo(client, "fake-board.jpg")
+    heic = _board_photo(client, "fake-board.heic")
+    calls = []
+    real = storage.as_jpeg
+    monkeypatch.setattr(storage, "as_jpeg", lambda *args: calls.append(args) or real(*args))
+
+    first = [
+        client.get(f"/api/photos/{jpg}?size=small"),
+        client.get(f"/api/photos/{heic}"),
+        client.get(f"/api/photos/{heic}?size=small"),
+    ]
+    assert len(calls) == 3
+    second = [
+        client.get(f"/api/photos/{jpg}?size=small"),
+        client.get(f"/api/photos/{heic}"),
+        client.get(f"/api/photos/{heic}?size=small"),
+    ]
+    assert len(calls) == 3  # nothing made again
+    assert [r.content for r in first] == [r.content for r in second]
+    assert Image.open(io.BytesIO(second[2].content)).size == (480, 360)
+
+
+def test_deleting_a_photo_removes_its_smaller_copies(client):
+    photo_id = _board_photo(client, "fake-board.heic")
+    client.get(f"/api/photos/{photo_id}")
+    client.get(f"/api/photos/{photo_id}?size=small")
+    assert len(os.listdir(storage.PHOTOS_DIR)) == 3
+
+    client.delete(f"/api/photos/{photo_id}")
+    assert os.listdir(storage.PHOTOS_DIR) == []
+
+
 def _only_file():
     (name,) = os.listdir(storage.PHOTOS_DIR)
     return storage.file_path(name)

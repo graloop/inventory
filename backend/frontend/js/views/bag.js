@@ -5,7 +5,7 @@ import { api, json } from "../core/api.js";
 import { plural, t } from "../core/i18n.js";
 import { go, screenNumber } from "../core/router.js";
 import { draw, el, hideStatus, showStatus, twoClickButton } from "../core/ui.js";
-import { bagPath, field, howMuch, rowLink } from "../core/widgets.js";
+import { bagPath, field, howMuch, photoSection, rowLink } from "../core/widgets.js";
 import { kindLabel } from "../core/kinds.js";
 
 export async function render(container, { label }) {
@@ -83,6 +83,7 @@ export async function render(container, { label }) {
       [s.unread ? t("Unread") : "", s.needs_review ? t("Needs review") : ""].filter(Boolean),
     ),
   );
+  const photos = photoSection({ path: `/api/bags/${bag.id}`, photos: bag.photos, status });
   draw(
     container,
     el("div", { class: "screen-head" }, heading, el("a", { class: "btn-ghost btn", href: "/bags" }, t("Bags"))),
@@ -92,6 +93,7 @@ export async function render(container, { label }) {
     el("section", { class: "group" }, el("h3", {}, t("Supplies")), el("ul", { class: "rows" }, ...supplyRows)),
     supplyRows.length ? null : el("p", { class: "status" }, t("No supplies in this bag.")),
     form,
+    photos,
     el("div", { class: "actions" }, remove),
   );
 }

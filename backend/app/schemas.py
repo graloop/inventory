@@ -96,20 +96,21 @@ class BagOut(BaseModel):
     created_at: datetime
 
 
-class BagDetail(BagOut):
-    boards: list[BagBoard]
-    supplies: list[BagSupply]
-
-
-# --- Photos and boards ---
-
-
 class PhotoOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     width: int
     height: int
+
+
+class BagDetail(BagOut):
+    boards: list[BagBoard]
+    supplies: list[BagSupply]
+    photos: list[PhotoOut]
+
+
+# --- Photos and boards ---
 
 
 class FileResult(BaseModel):

@@ -175,6 +175,7 @@ export const FR = {
   "This file is too big (15 MB maximum).": "Ce fichier est trop gros (15 Mo maximum).",
   "This file isn't an image.": "Ce fichier n'est pas une image.",
   "This image is damaged and can't be read.": "Cette image est abîmée et ne peut pas être lue.",
+  "This file could not be saved.": "Ce fichier n'a pas pu être enregistré.",
   "Part not found.": "Composant introuvable.",
   "More used than there are.": "Plus utilisés qu'il n'y en a.",
   "Photo not found.": "Photo introuvable.",

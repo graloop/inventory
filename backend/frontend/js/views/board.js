@@ -8,17 +8,7 @@ import { plural, t } from "../core/i18n.js";
 import { PART_KINDS, kindLabel } from "../core/kinds.js";
 import { go, screenNumber } from "../core/router.js";
 import { draw, el, hideStatus, showStatus, twoClickButton } from "../core/ui.js";
-import {
-  bagPicker,
-  checkField,
-  devicePicker,
-  field,
-  filesForm,
-  photoChooser,
-  photoList,
-  resultList,
-  select,
-} from "../core/widgets.js";
+import { bagPicker, checkField, devicePicker, field, photoSection, select } from "../core/widgets.js";
 
 const TEXT_FIELDS = { designator: "20", marking: "100", part_number: "100", description: "200" };
 
@@ -119,48 +109,7 @@ export async function render(container, { id }) {
   );
   const bag = bagPicker(bags, board.bag_id, (value) => saveBoard(async () => ({ bag_id: await value() })));
 
-  // --- Photos ---
-  const photoHolder = el("div", {});
-  const uploadResults = el("div", { "aria-live": "polite" });
-  const deletePhoto = (photo) =>
-    queue(async () => {
-      hideStatus(status);
-      try {
-        await api(`/api/photos/${photo.id}`, { method: "DELETE" });
-        await reloadPhotos();
-      } catch (err) {
-        failed(err);
-      }
-    });
-  // Redraws the photos from the server; catches its own errors, so a caller can just call it.
-  async function reloadPhotos() {
-    try {
-      const fresh = await api(`/api/boards/${id}`);
-      photoHolder.replaceChildren(photoList(fresh.photos, deletePhoto));
-    } catch (err) {
-      failed(err);
-    }
-  }
-  photoHolder.replaceChildren(photoList(board.photos, deletePhoto));
-  const chooser = photoChooser();
-  const addPhotos = el("button", { type: "button" }, t("Add photos"));
-  addPhotos.addEventListener("click", async () => {
-    hideStatus(status);
-    uploadResults.replaceChildren();
-    if (!chooser.files.length) return showStatus(status, t("Choose a photo first."), true);
-    addPhotos.disabled = true;
-    try {
-      uploadResults.replaceChildren(
-        resultList(await api(`/api/boards/${id}/photos`, { method: "POST", body: filesForm(chooser.files) })),
-      );
-      chooser.clear();
-      await reloadPhotos();
-    } catch (err) {
-      failed(err);
-    } finally {
-      addPhotos.disabled = false;
-    }
-  });
+  const photos = photoSection({ path: `/api/boards/${id}`, photos: board.photos, status, run: queue });
 
   // --- Parts ---
   const list = el("ul", { class: "parts" });
@@ -280,15 +229,7 @@ export async function render(container, { id }) {
         "To read this board: look at every photo, add one part per row (marking, part number, type, short description, quantity), tick Needs review when unsure, then press Save and next.",
       ),
     ),
-    el(
-      "section",
-      { class: "panel" },
-      el("h3", {}, t("Photos")),
-      photoHolder,
-      chooser.element,
-      addPhotos,
-      uploadResults,
-    ),
+    photos,
     el("section", { class: "parts-section" }, partsHeading, list),
     addPart,
     el("div", { class: "actions" }, saveNext, removeBoard),

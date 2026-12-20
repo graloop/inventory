@@ -81,12 +81,19 @@ def file_path(name: str) -> str:
     return os.path.join(PHOTOS_DIR, name)
 
 
+def _derived_names(name: str) -> list[str]:
+    stem = os.path.splitext(name)[0]
+    return [stem + ".jpg", stem + ".small.jpg"]  # the full-size and the 480 px JPEG copies
+
+
 def delete_file(name: str | None) -> None:
+    """Removes the original and the JPEG copies made from it."""
     if name:
-        try:
-            os.remove(file_path(name))
-        except FileNotFoundError:
-            pass
+        for each in (name, *_derived_names(name)):
+            try:
+                os.remove(file_path(each))
+            except FileNotFoundError:
+                pass
 
 
 def as_jpeg(name: str, max_side: int | None = None) -> bytes:
@@ -99,3 +106,18 @@ def as_jpeg(name: str, max_side: int | None = None) -> bytes:
     out = io.BytesIO()
     image.save(out, format="JPEG", quality=85)
     return out.getvalue()
+
+
+def jpeg_copy_path(name: str, max_side: int | None = None) -> str:
+    """Path of the JPEG copy of a photo, made the first time it's asked for and kept
+    next to the original (<name>.jpg, or <name>.small.jpg when shrunk)."""
+    full, small = _derived_names(name)
+    path = file_path(small if max_side else full)
+    if not os.path.exists(path):
+        data = as_jpeg(name, max_side)
+        # Written under another name, then moved: a request meanwhile never sees half a file.
+        temp = f"{path}.{uuid.uuid4().hex}.tmp"
+        with open(temp, "wb") as f:
+            f.write(data)
+        os.replace(temp, path)
+    return path

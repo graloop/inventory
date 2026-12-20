@@ -5,7 +5,7 @@
 import hashlib
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -19,6 +19,8 @@ from ..schemas import FileResult
 router = APIRouter(prefix="/api", tags=["photos"])
 
 SMALL_SIDE = 480  # px, the longest side of ?size=small
+# A photo's content never changes under its id, so the browser may keep it for good.
+IMMUTABLE = {"Cache-Control": "private, max-age=31536000, immutable"}
 
 
 def _add_file(db: Session, upload: UploadFile, owner: dict) -> FileResult:
@@ -90,8 +92,11 @@ def get_photo(photo_id: int, size: Literal["small"] | None = None, db: Session =
     extension = photo.file_name[photo.file_name.rfind(".") :]
     try:
         if size == "small" or extension == ".heic":  # browsers can't show HEIC
-            return Response(storage.as_jpeg(photo.file_name, SMALL_SIDE if size else None), media_type="image/jpeg")
-        return FileResponse(storage.file_path(photo.file_name), media_type=storage.MEDIA_TYPES[extension])
+            path = storage.jpeg_copy_path(photo.file_name, SMALL_SIDE if size else None)
+            return FileResponse(path, media_type="image/jpeg", headers=IMMUTABLE)
+        return FileResponse(
+            storage.file_path(photo.file_name), media_type=storage.MEDIA_TYPES[extension], headers=IMMUTABLE
+        )
     except FileNotFoundError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Photo not found.") from None
 

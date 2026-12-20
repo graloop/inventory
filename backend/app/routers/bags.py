@@ -11,11 +11,11 @@ from sqlalchemy.orm import Session
 from .. import storage
 from ..database import get_db
 from ..models import Bag, Board, Photo, Supply
-from ..schemas import BagBoard, BagCreate, BagDetail, BagOut, BagSupply, BagUpdate
+from ..schemas import BagBoard, BagCreate, BagDetail, BagOut, BagSupply, BagUpdate, PhotoOut
 
 router = APIRouter(prefix="/api/bags", tags=["bags"])
 
-_NUMBERED = re.compile(r"B(\d+)")
+_NUMBERED = re.compile(r"B(\d+)", re.IGNORECASE)  # labels are unique whatever the case
 
 
 def next_bag_label(db: Session) -> str:
@@ -54,10 +54,12 @@ def get_bag(bag_id: int, db: Session = Depends(get_db)):
     bag = _get_or_404(db, bag_id)
     boards = db.scalars(select(Board).where(Board.bag_id == bag.id).order_by(Board.id))
     supplies = db.scalars(select(Supply).where(Supply.bag_id == bag.id).order_by(Supply.id))
+    photos = db.scalars(select(Photo).where(Photo.bag_id == bag.id).order_by(Photo.id))
     return BagDetail(
         **BagOut.model_validate(bag).model_dump(),
         boards=[BagBoard.model_validate(b) for b in boards],
         supplies=[BagSupply.model_validate(s) for s in supplies],
+        photos=[PhotoOut.model_validate(p) for p in photos],
     )
 
 

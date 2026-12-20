@@ -6,7 +6,7 @@
 import { api, json } from "./api.js";
 import { t } from "./i18n.js";
 import { kindLabel } from "./kinds.js";
-import { el, twoClickButton } from "./ui.js";
+import { el, hideStatus, showStatus, twoClickButton } from "./ui.js";
 
 export function field(text, input) {
   return el("label", { class: "field" }, el("span", {}, text), input);
@@ -204,6 +204,55 @@ export function photoList(photos, onDelete) {
       );
     }),
   );
+}
+
+// The whole Photos panel of a board, supply or bag: its photos, the Take photo / Upload buttons
+// and what happened to each file. `path` is the owner's address (/api/bags/3): its photos are
+// read from there and sent to `path`/photos. `run` lets a screen put each server call in its own
+// queue; errors go to `status`.
+export function photoSection({ path, photos, status, run = (job) => job() }) {
+  const holder = el("div", {});
+  const uploadResults = el("div", { "aria-live": "polite" });
+  const failed = (err) => showStatus(status, err.message, true);
+  // Redraws the photos from the server; catches its own errors, so a caller can just call it.
+  async function reload() {
+    try {
+      holder.replaceChildren(photoList((await api(path)).photos, deletePhoto));
+    } catch (err) {
+      failed(err);
+    }
+  }
+  const deletePhoto = (photo) =>
+    run(async () => {
+      hideStatus(status);
+      try {
+        await api(`/api/photos/${photo.id}`, { method: "DELETE" });
+        await reload();
+      } catch (err) {
+        failed(err);
+      }
+    });
+  holder.replaceChildren(photoList(photos, deletePhoto));
+  const chooser = photoChooser();
+  const add = el("button", { type: "button" }, t("Add photos"));
+  add.addEventListener("click", async () => {
+    hideStatus(status);
+    uploadResults.replaceChildren();
+    if (!chooser.files.length) return showStatus(status, t("Choose a photo first."), true);
+    add.disabled = true;
+    try {
+      uploadResults.replaceChildren(
+        resultList(await api(`${path}/photos`, { method: "POST", body: filesForm(chooser.files) })),
+      );
+      chooser.clear();
+      await reload();
+    } catch (err) {
+      failed(err);
+    } finally {
+      add.disabled = false;
+    }
+  });
+  return el("section", { class: "panel" }, el("h3", {}, t("Photos")), holder, chooser.element, add, uploadResults);
 }
 
 // How much of a supply there is: its count, or few / some / lots; empty when neither is known.

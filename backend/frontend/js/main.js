@@ -46,11 +46,12 @@ function match(path, query) {
 }
 
 async function handleRoute() {
-  const [name, view, tab, params] = match(location.pathname, new URLSearchParams(location.search));
-  showView(name, tab);
   // Each screen starts without the last one's message.
   hideStatus(appError);
   try {
+    // Inside the try: a bad address (like /bag/%E0%A4%A) makes match() throw, and that is shown too.
+    const [name, view, tab, params] = match(location.pathname, new URLSearchParams(location.search));
+    showView(name, tab);
     await view.render(container, params);
   } catch (err) {
     showStatus(appError, err.message, true);

@@ -6,16 +6,7 @@ import { t } from "../core/i18n.js";
 import { AMOUNTS, SUPPLY_KINDS, kindLabel } from "../core/kinds.js";
 import { go, screenNumber } from "../core/router.js";
 import { draw, el, hideStatus, showStatus, twoClickButton } from "../core/ui.js";
-import {
-  bagPicker,
-  checkField,
-  field,
-  filesForm,
-  photoChooser,
-  photoList,
-  resultList,
-  select,
-} from "../core/widgets.js";
+import { bagPicker, checkField, field, photoSection, select } from "../core/widgets.js";
 
 export async function render(container, { id }) {
   const shown = screenNumber();
@@ -87,46 +78,7 @@ export async function render(container, { id }) {
     }
   });
 
-  // --- Photos ---
-  const photoHolder = el("div", {});
-  const uploadResults = el("div", { "aria-live": "polite" });
-  async function reloadPhotos() {
-    try {
-      const fresh = await api(`/api/supplies/${id}`);
-      photoHolder.replaceChildren(photoList(fresh.photos, deletePhoto));
-    } catch (err) {
-      showStatus(status, err.message, true);
-    }
-  }
-  async function deletePhoto(photo) {
-    hideStatus(status);
-    try {
-      await api(`/api/photos/${photo.id}`, { method: "DELETE" });
-      await reloadPhotos();
-    } catch (err) {
-      showStatus(status, err.message, true);
-    }
-  }
-  photoHolder.replaceChildren(photoList(supply.photos, deletePhoto));
-  const chooser = photoChooser();
-  const addPhotos = el("button", { type: "button" }, t("Add photos"));
-  addPhotos.addEventListener("click", async () => {
-    hideStatus(status);
-    uploadResults.replaceChildren();
-    if (!chooser.files.length) return showStatus(status, t("Choose a photo first."), true);
-    addPhotos.disabled = true;
-    try {
-      uploadResults.replaceChildren(
-        resultList(await api(`/api/supplies/${id}/photos`, { method: "POST", body: filesForm(chooser.files) })),
-      );
-      chooser.clear();
-      await reloadPhotos();
-    } catch (err) {
-      showStatus(status, err.message, true);
-    } finally {
-      addPhotos.disabled = false;
-    }
-  });
+  const photos = photoSection({ path: `/api/supplies/${id}`, photos: supply.photos, status });
 
   const remove = el("button", { type: "button", class: "btn-ghost" });
   twoClickButton(remove, {
@@ -148,15 +100,7 @@ export async function render(container, { id }) {
     el("div", { class: "screen-head" }, heading, el("a", { class: "btn-ghost btn", href: "/supplies" }, t("Supplies"))),
     status,
     form,
-    el(
-      "section",
-      { class: "panel" },
-      el("h3", {}, t("Photos")),
-      photoHolder,
-      chooser.element,
-      addPhotos,
-      uploadResults,
-    ),
+    photos,
     el("div", { class: "actions" }, remove),
   );
 }

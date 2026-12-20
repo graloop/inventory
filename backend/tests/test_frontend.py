@@ -18,7 +18,18 @@ JS_SOURCE = "\n".join(p.read_text(encoding="utf-8") for p in JS_FILES)
 # Same in both languages, or not language at all.
 NOT_TRANSLATED = {"Inventory", "graloop", "gral", "p", "×", "English", "Français", "Inventory v__APP_VERSION__"}
 # Every address the page answers (the router in js/main.js shows the right screen for each).
-PAGE_ADDRESSES = ["/", "/?q=m3", "/?unread=1", "/board/5", "/add", "/supplies", "/supply/5", "/bags", "/bag/B7", "/settings"]
+PAGE_ADDRESSES = [
+    "/",
+    "/?q=m3",
+    "/?unread=1",
+    "/board/5",
+    "/add",
+    "/supplies",
+    "/supply/5",
+    "/bags",
+    "/bag/B7",
+    "/settings",
+]
 
 
 def french_has(text: str) -> bool:
@@ -70,6 +81,7 @@ def test_every_server_message_has_french():
     source = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "app").rglob("*.py"))
     messages = re.findall(r'FileRejected\("([^"]+)"\)', source)
     messages += re.findall(r'HTTPException\(\s*(?:status\.HTTP_\w+|\d+),\s*"([^"]+)"', source)
+    messages += re.findall(r'\bmessage="([^"]+)"', source)  # what an upload says about one file
     assert len(messages) > 10
     missing = {m for m in messages if not french_has(m)}
     assert not missing
@@ -128,6 +140,13 @@ def test_every_kind_has_a_label_in_the_scripts():
     kinds_js = (FRONTEND / "js/core/kinds.js").read_text(encoding="utf-8")
     for kind in (*PART_KINDS, *SUPPLY_KINDS, *AMOUNTS):
         assert re.search(rf"\b{kind}:", kinds_js), kind
+
+
+def test_the_scripts_key_lists_match_the_server_s():
+    kinds_js = (FRONTEND / "js/core/kinds.js").read_text(encoding="utf-8")
+    for name, server in (("PART_KINDS", PART_KINDS), ("SUPPLY_KINDS", SUPPLY_KINDS), ("AMOUNTS", AMOUNTS)):
+        body = re.search(rf"export const {name} = \[(.*?)\];", kinds_js, re.S).group(1)
+        assert re.findall(r'"(\w+)"', body) == list(server), name
 
 
 CSS = {p.name: p.read_text(encoding="utf-8") for p in (FRONTEND / "css").glob("*.css")}
@@ -218,7 +237,8 @@ def test_add_board_photo_input_uses_the_camera():
     assert 'capture: "environment"' in source
     assert 'accept: "image/*"' in source
     assert "multiple" in source
-    assert "photoChooser(" in VIEWS["add.js"] and "photoChooser(" in VIEWS["board.js"]
+    assert "photoChooser(" in VIEWS["add.js"] and "photoChooser(" in source  # also inside photoSection
+    assert all("photoSection(" in VIEWS[name] for name in ("board.js", "supply.js", "bag.js"))
 
 
 def test_delete_buttons_take_two_clicks():
@@ -236,7 +256,10 @@ def test_every_screen_call_to_the_server_is_inside_a_try():
             before = source[: match.start()]
             opened = before.rfind("try {")
             # The nearest try before the call is still open: no catch has closed it.
-            assert opened != -1 and "} catch" not in before[opened:], (name, source[match.start() - 40 : match.start() + 40])
+            assert opened != -1 and "} catch" not in before[opened:], (
+                name,
+                source[match.start() - 40 : match.start() + 40],
+            )
 
 
 def test_links_to_original_photos_open_the_image_not_the_router():
@@ -303,7 +326,9 @@ def test_a_new_device_or_bag_on_the_board_can_be_saved_without_editing_its_name(
     for label in ("Save new device", "Save new bag"):
         assert french_has(label)
     board = VIEWS["board.js"]
-    assert "devicePicker(devices, board.device_id, (value)" in board and "bagPicker(bags, board.bag_id, (value)" in board
+    assert (
+        "devicePicker(devices, board.device_id, (value)" in board and "bagPicker(bags, board.bag_id, (value)" in board
+    )
 
 
 def test_a_new_device_or_bag_is_created_once_however_it_is_asked_for():

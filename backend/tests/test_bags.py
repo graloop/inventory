@@ -7,6 +7,7 @@ import pytest
 from app import models, storage
 from app.database import SessionLocal
 from app.routers.bags import next_bag_label
+from tests.test_boards import photo
 
 
 @pytest.fixture
@@ -25,6 +26,12 @@ def test_next_bag_label(client, db):
     db.commit()
     assert client.get("/api/bags/next-label").json() == {"label": "B4"}
     assert next_bag_label(db) == "B4"
+
+
+def test_next_label_counts_a_lowercase_bag(client, db):
+    db.add(models.Bag(label="b1"))
+    db.commit()
+    assert client.get("/api/bags/next-label").json() == {"label": "B2"}
 
 
 def test_a_new_bag_without_a_label_gets_the_next_one(client):
@@ -96,3 +103,15 @@ def test_bag_shows_its_boards_and_supplies(client, db):
     assert shown["boards"][0]["unread"] is True
     assert [(s["kind"], s["spec"], s["amount"]) for s in shown["supplies"]] == [("insert", "M3 brass insert", "lots")]
     assert [b["label"] for b in client.get("/api/bags").json()] == ["B1", "B2"]
+
+
+def test_bag_shows_its_photos(client, db):
+    bag = _bag(client)
+    other = _bag(client)
+    client.post(f"/api/bags/{bag['id']}/photos", files=[photo("fake-board.jpg")])
+    client.post(f"/api/bags/{other['id']}/photos", files=[photo("fake-board.png")])
+
+    shown = client.get(f"/api/bags/{bag['id']}").json()
+    (one,) = shown["photos"]
+    assert one["id"] == db.query(models.Photo).filter_by(bag_id=bag["id"]).one().id
+    assert set(one) == {"id", "width", "height"}
