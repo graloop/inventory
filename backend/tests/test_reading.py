@@ -56,3 +56,15 @@ def test_the_fake_boards_for_the_real_try_are_distinct():
     fixtures = Path(__file__).parent / "fixtures"
     files = [fixtures / f"fake-{name}.jpg" for name in ("a4988", "ams1117", "atmega328")]
     assert len({f.read_bytes() for f in files}) == 3
+
+
+def test_save_and_next_refuses_an_empty_number_names_the_part_and_disables_the_button():
+    saving = BOARD_JS[BOARD_JS.index("async function saveEveryPart") : BOARD_JS.index("// --- Save and next")]
+    assert 'inputs[key].value === ""' in saving and 't("Fill in a number.")' in saving
+    assert saving.index('value === ""') < saving.index("differs(row")  # first, then
+    assert saving.index('value === ""') < saving.index("json(\"PATCH\"")  # refused before anything is sent
+    assert 't("Part {n}", { n: row.n })' in saving
+    for source in (BOARD_JS, SUPPLY_JS):
+        click = source[source.index("saveNext.addEventListener") :]
+        assert click.index("saveNext.disabled = true") < click.index("saveNext.disabled = false")
+        assert "finally" in click

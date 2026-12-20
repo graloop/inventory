@@ -87,6 +87,7 @@ export async function render(container, { id }) {
   // next unread board, then the unread list.
   const saveNext = el("button", { type: "button" }, t("Save and next"));
   saveNext.addEventListener("click", async () => {
+    saveNext.disabled = true; // a second tap would save and move on twice
     hideStatus(status);
     try {
       if (!spec.value.trim()) throw new Error(t("Fill in: {field}", { field: t("Spec") }));
@@ -97,6 +98,8 @@ export async function render(container, { id }) {
         go(supplies.length ? `/supply/${supplies[0].id}` : boards.length ? `/board/${boards[0].id}` : "/?unread=1");
     } catch (err) {
       showStatus(status, err.message, true);
+    } finally {
+      saveNext.disabled = false;
     }
   });
 

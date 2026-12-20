@@ -123,7 +123,7 @@ export async function render(container, { id }) {
     const n = ++numbered;
     const fields = partFields();
     fields.fill(part);
-    const row = { part, fields, item: el("li", {}) };
+    const row = { n, part, fields, item: el("li", {}) };
     rows.push(row);
     // One field changed: send that one (the server clears "needs review" on a save by hand, and says so).
     const change = (key) =>
@@ -197,21 +197,27 @@ export async function render(container, { id }) {
   async function saveEveryPart() {
     const differs = (row, body) => Object.keys(body).some((key) => (row.part[key] ?? "") !== body[key]);
     let failure = null;
+    // The first failure, said with the part it belongs to, so the reader knows which row to fix.
+    const fail = (label, err) => (failure ??= new Error(`${label}: ${err.message}`));
     for (const row of [...rows]) {
-      const body = row.fields.read();
-      if (!differs(row, body)) continue;
       try {
+        // read() makes an empty number 1 or 0; the blur handler refuses it, and so does this (even if it
+        // then looks unchanged: a cleared box is never left as it was without saying so).
+        for (const key of ["qty", "qty_used"])
+          if (row.fields.inputs[key].value === "") throw new Error(t("Fill in a number."));
+        const body = row.fields.read();
+        if (!differs(row, body)) continue;
         row.part = await api(`/api/parts/${row.part.id}`, json("PATCH", body));
         row.fields.fill(row.part);
       } catch (err) {
-        failure ??= err;
+        fail(t("Part {n}", { n: row.n }), err);
       }
     }
     if (newPart.inputs.marking.value.trim() || newPart.inputs.part_number.value.trim()) {
       try {
         await createPart(newPart.read());
       } catch (err) {
-        failure ??= err;
+        fail(t("Add part"), err);
       }
     }
     if (failure) throw failure; // the board stays unread, and the page says why
@@ -219,7 +225,8 @@ export async function render(container, { id }) {
 
   // --- Save and next, delete ---
   const saveNext = el("button", { type: "button" }, t("Save and next"));
-  saveNext.addEventListener("click", () =>
+  saveNext.addEventListener("click", () => {
+    saveNext.disabled = true; // a second tap would queue a second save and read
     queue(async () => {
       hideStatus(status);
       try {
@@ -228,9 +235,11 @@ export async function render(container, { id }) {
         if (shown === screenNumber()) go(next_id ? `/board/${next_id}` : "/?unread=1");
       } catch (err) {
         failed(err);
+      } finally {
+        saveNext.disabled = false;
       }
-    }),
-  );
+    });
+  });
   const removeBoard = el("button", { type: "button", class: "btn-ghost" });
   twoClickButton(removeBoard, {
     label: t("Delete board"),
