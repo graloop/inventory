@@ -2,6 +2,8 @@
 # serves the front end. Every page address (/board/5, /bag/B7...) answers with
 # the same index.html; js/main.js then shows the right screen. The photos are
 # not served from here: only the API's image route gives them out.
+# With MCP_ENABLED, also Claude's connector: /mcp and its OAuth login (app/mcp/),
+# reachable only through the public hostname (the guard, app/mcp/guard.py).
 
 import logging
 import os
@@ -11,9 +13,14 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.routing import Route
 
 from .config import get_settings
 from .database import Base, add_missing_columns, engine
+from .mcp import auth as mcp_auth
+from .mcp import oauth as mcp_oauth
+from .mcp.guard import PublicHostGuard
+from .mcp.server import McpApp
 from .routers import bags, boards, devices, parts, photos, search, supplies
 from .version import VERSION
 
@@ -27,7 +34,18 @@ async def lifespan(_app: FastAPI):
     # create_all only creates what's missing, so existing data is left alone.
     Base.metadata.create_all(bind=engine)
     add_missing_columns()
-    yield
+    # The connector: a wrong setting is said clearly in the logs, and only turns it off.
+    if problem := settings.mcp_problem():
+        log.error(problem)
+    if mcp_auth.is_configured():
+        log.info("Claude's connector is on at %s/mcp", mcp_auth.public_base())
+        async with mcp_app.running():
+            yield
+    else:
+        yield
+
+
+mcp_app = McpApp()  # Claude's connector; only reachable when mounted further down
 
 
 app = FastAPI(
@@ -38,6 +56,8 @@ app = FastAPI(
     openapi_url="/openapi.json" if settings.enable_api_docs else None,
 )
 
+# First of all, before any route: the public hostname reaches only the connector.
+app.add_middleware(PublicHostGuard)
 
 app.include_router(devices.router)
 app.include_router(bags.router)
@@ -46,6 +66,14 @@ app.include_router(photos.router)
 app.include_router(parts.router)
 app.include_router(supplies.router)
 app.include_router(search.router)
+
+# Claude's connector, only with MCP_ENABLED and its settings right. Two plain
+# routes rather than a mount, so /mcp answers without a redirect to /mcp/.
+if mcp_auth.is_configured():
+    app.include_router(mcp_oauth.router)
+    _mcp_endpoint = mcp_auth.BearerAuth(mcp_app)
+    app.router.routes.append(Route("/mcp", endpoint=_mcp_endpoint))
+    app.router.routes.append(Route("/mcp/", endpoint=_mcp_endpoint))
 
 
 @app.get("/api/health")
