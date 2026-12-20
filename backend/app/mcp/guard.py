@@ -26,11 +26,11 @@ _FROM_CLOUDFLARE = (b"cf-ray", b"cf-connecting-ip")
 
 
 def _hostname(value: bytes) -> str:
-    """ "Inventory-MCP.graloop.com:443" -> "inventory-mcp.graloop.com"."""
+    """ "Inventory-MCP.graloop.com.:443" -> "inventory-mcp.graloop.com"."""
     host = value.decode("latin-1").strip().lower()
     if host.startswith("["):  # an IPv6 address: [::1]:8000
         return host.split("]")[0] + "]"
-    return host.split(":")[0]
+    return host.split(":")[0].rstrip(".")  # "example.com." is the same name with its root dot
 
 
 def is_public(scope: Scope, mcp_host: str) -> bool:

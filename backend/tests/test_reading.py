@@ -66,7 +66,7 @@ def test_save_and_next_refuses_an_empty_number_names_the_part_and_disables_the_b
     assert saving.count("needNumbers(") == 2  # a row, the Add part row
     assert 't("Fill in a number.")' in saving
     assert saving.index("needNumbers(row") < saving.index("differs(row")  # first, then
-    assert saving.index("needNumbers(row") < saving.index("json(\"PATCH\"")  # refused before anything is sent
+    assert saving.index("needNumbers(row") < saving.index('json("PATCH"')  # refused before anything is sent
     assert 't("Part {n}", { n: row.n })' in saving
     for source in (BOARD_JS, SUPPLY_JS):
         click = source[source.index("saveNext.addEventListener") :]

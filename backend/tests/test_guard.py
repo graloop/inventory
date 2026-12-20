@@ -46,6 +46,15 @@ def test_public_host_is_matched_whatever_the_case_or_port(client, public_host):
         assert client.get("/api/boards", headers=on(host)).status_code == 404
 
 
+def test_a_trailing_dot_on_the_host_changes_nothing(client, public_host):
+    for host in [f"{PUBLIC}.", f"{PUBLIC}.:443"]:
+        assert client.get("/api/boards", headers=on(host)).status_code == 404, host
+        assert client.post("/mcp", headers=on(host), json={}).status_code == 401, host  # the connector, needs a token
+    for host in ["localhost.", "192.168.1.50.:8040"]:  # the home address stays the home address
+        assert client.get("/api/boards", headers=on(host)).status_code == 200, host
+        assert client.post("/mcp", headers=on(host), json={}).status_code == 404, host
+
+
 def test_forwarded_host_counts_as_public(client, public_host):
     # A tunnel that rewrites Host to the home one still says where it came from.
     headers = {"host": "inventory:8000", "x-forwarded-host": PUBLIC}

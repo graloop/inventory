@@ -124,6 +124,8 @@ def build_server() -> FastMCP:
                 raise ToolProblem("Give some words to look for, like 'a4988' or 'm3 insert'.")
             found = searching.search(db, query, include_used)
             if kind is not None:
+                # shortcut: one lookup per hit because Hit has no kind, fine for a home stock's few hundred
+                # hits; add kind to Hit (and /api/search) if it gets slow.
                 owner = {"part": Part, "supply": Supply}
                 found = [h for h in found if db.get(owner[h.type], h.id).kind == kind]
             if not found:
