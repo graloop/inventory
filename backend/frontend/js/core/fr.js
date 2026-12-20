@@ -191,6 +191,8 @@ export const FR = {
   "Bag not found.": "Sac introuvable.",
   "A board needs a name.": "Une carte doit avoir un nom.",
   "A board needs a name or a photo.": "Une carte doit avoir un nom ou une photo.",
+  "No photo was added: they were already saved, or aren't images.":
+    "Aucune photo n'a été ajoutée : elles étaient déjà enregistrées, ou ne sont pas des images.",
   "Supply not found.": "Fourniture introuvable.",
   "A supply needs a count or an amount.": "Une fourniture a besoin d'un nombre ou d'une quantité.",
   "Give a count or an amount, not both.": "Donnez un nombre ou une quantité, pas les deux.",

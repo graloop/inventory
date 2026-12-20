@@ -66,8 +66,14 @@ def create_board(
     if name is None:  # from the Transition tab: "#12" until Claude in Chrome gives it a real name
         db.flush()
         board.name = f"#{board.id}"
-    db.commit()  # kept even if every photo fails: the person can add them again
-    return BoardCreated(board=board, files=add_photos(db, files, board=board))
+    db.commit()  # a named board is kept even if every photo fails: the person can add them again
+    results = add_photos(db, files, board=board)
+    if name is None and not any(r.status == "added" for r in results):
+        # Only photos, and none was added (all repeats or not images): an empty "#12" would sit unread for nothing.
+        db.delete(board)
+        db.commit()
+        raise HTTPException(422, "No photo was added: they were already saved, or aren't images.")
+    return BoardCreated(board=board, files=results)
 
 
 @router.patch("/{board_id}", response_model=BoardOut)

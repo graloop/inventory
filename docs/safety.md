@@ -11,9 +11,9 @@ photos `/data/photos/`. [scripts/backup.sh](../scripts/backup.sh) makes a copy o
 
 - The database is copied with SQLite's own backup API, so it's safe while the app is running.
 - The database copy and the photos go into one archive, `inventory-YYYY-MM-DD.tar.gz`, in
-  `/data/backups` inside the volume, and also in a folder you choose outside Docker. Only the newest
-  14 are kept in each (change it with a second argument). Running it twice in a day replaces that
-  day's archive.
+  a folder you choose outside Docker, which keeps the newest 14 (change it with a second argument).
+  The newest 2 also stay in `/data/backups` inside the volume. Running it twice in a day replaces
+  that day's archive.
 - The server only needs Docker: the script runs `python -m app.backup` inside the `inventory`
   container (`backend/app/backup.py`).
 
@@ -39,8 +39,8 @@ photos `/data/photos/`. [scripts/backup.sh](../scripts/backup.sh) makes a copy o
 
    That's every day at 3:15. Check `inventory-backup.log` the next day.
 
-Disk use: each archive holds every photo, so 14 archives take about 14 times the size of your photos
-(in the volume and in the backup folder). Pass a smaller KEEP if space gets tight.
+Disk use: each archive holds every photo, so the backup folder takes about 14 times the size of your
+photos, and the volume 2 times more. Pass a smaller KEEP if space gets tight.
 
 A backup that only lives on the same disk dies with the disk: copy the folder somewhere else
 from time to time (a USB drive, another computer, a cloud drive).
@@ -55,7 +55,7 @@ run `docker`).
 1. **Stop the stack first**: in Portainer, **Stacks**, `inventory`, **Stop this stack**. Don't skip
    this: a running app keeps writing to the old database, and anything it writes after the restore
    is lost or can corrupt the restored files.
-2. List the backups and copy the exact name of the one you want. The newest ones are in the volume:
+2. List the backups and copy the exact name of the one you want. The newest 2 are in the volume:
 
    ```sh
    docker run --rm -v inventory_data:/data ghcr.io/graloop/inventory:${TAG:-latest} ls -l /data/backups

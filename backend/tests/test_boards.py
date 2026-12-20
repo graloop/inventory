@@ -200,3 +200,13 @@ def test_a_board_with_only_photos_is_numbered_and_unread(client):
     board = body["board"]
     assert (board["name"], board["device_id"], board["unread"]) == (f"#{board['id']}", None, True)
     assert [f["status"] for f in body["files"]] == ["added"]
+
+
+def test_photos_only_with_nothing_added_leaves_no_board(client):
+    client.post("/api/boards", files=[photo()])
+    again = client.post("/api/boards", files=[photo()])
+    message = "No photo was added: they were already saved, or aren't images."
+    assert (again.status_code, again.json()["detail"]) == (422, message)
+    bad = client.post("/api/boards", files=[("files", ("notes.txt", b"hello", "text/plain"))])
+    assert (bad.status_code, bad.json()["detail"]) == (422, message)
+    assert [b["name"] for b in client.get("/api/boards").json()] == ["#1"]

@@ -249,7 +249,10 @@ export async function render(container, { id }) {
       try {
         await saveEveryPart();
         const { next_id } = await api(`/api/boards/${id}/read`, { method: "POST" });
-        if (shown === screenNumber()) go(next_id ? `/board/${next_id}` : "/?unread=1");
+        // No board left: the supplies waiting to be read come next, like a supply's Save and next.
+        const supplies = next_id ? [] : await api("/api/supplies?unread=1");
+        if (shown === screenNumber())
+          go(next_id ? `/board/${next_id}` : supplies.length ? `/supply/${supplies[0].id}` : "/?unread=1");
       } catch (err) {
         failed(err);
       } finally {

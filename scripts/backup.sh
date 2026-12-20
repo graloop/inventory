@@ -4,9 +4,11 @@
 # The work is done by `python -m app.backup` inside the container (backend/app/backup.py):
 # it asks SQLite itself for a copy of inventory.db (safe while the app is running) and
 # puts that plus the photos/ folder into one archive,
-# /data/backups/inventory-YYYY-MM-DD.tar.gz, inside the volume. Only the newest KEEP are
-# kept (14 by default). This script then copies that archive to the folder you give, so a copy
-# also lives outside Docker (ideally on another disk, a NAS or a synced folder).
+# /data/backups/inventory-YYYY-MM-DD.tar.gz, inside the volume. This script then copies that
+# archive to the folder you give, so a copy also lives outside Docker (ideally on another disk,
+# a NAS or a synced folder). The folder keeps the newest KEEP (14 by default); the volume only
+# the newest IN_VOLUME (2): each archive holds every photo, and 14 of them in the volume would
+# fill the server's disk.
 #
 # Usage:
 #   scripts/backup.sh /path/to/backup/folder [KEEP]
@@ -20,6 +22,7 @@ set -euo pipefail
 
 DEST="${1:-}"
 KEEP="${2:-14}"
+IN_VOLUME=2
 # The container's name, from container_name in docker-compose.yml.
 CONTAINER="${INVENTORY_CONTAINER:-inventory}"
 
@@ -36,7 +39,7 @@ if ! docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null | grep -q t
 fi
 
 # The last line it prints is the archive it just made (its path inside the container).
-ARCHIVE="$(docker exec "$CONTAINER" python -m app.backup "$KEEP" | tail -n 1)"
+ARCHIVE="$(docker exec "$CONTAINER" python -m app.backup "$IN_VOLUME" | tail -n 1)"
 case "$ARCHIVE" in
   /data/backups/inventory-????-??-??.tar.gz) ;;
   *) echo "The backup didn't say where it put the archive (got '$ARCHIVE')." >&2; exit 1 ;;

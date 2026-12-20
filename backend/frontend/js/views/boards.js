@@ -61,6 +61,8 @@ function drawBoards(container, { boards, devices, bags, unreadSupplies, onlyUnre
     if (!groups.has(board.device_id)) groups.set(board.device_id, []);
     groups.get(board.device_id).push(board);
   }
+  // In Transition, the order they were added ("#9" before "#10"), so the newest photos are last.
+  if (onlyUnread) for (const list of groups.values()) list.sort((a, b) => a.id - b.id);
 
   const waiting = unreadBoards || unreadSupplies.length;
   const banner = waiting
