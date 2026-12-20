@@ -52,7 +52,7 @@ def is_public(scope: Scope, mcp_host: str) -> bool:
 def allowed(scope: Scope, mcp_host: str) -> bool:
     path = scope.get("path", "")
     if is_public(scope, mcp_host):
-        return bool(PUBLIC_PATHS.match(path)) and not _CLIMBING.search(path)
+        return bool(PUBLIC_PATHS.fullmatch(path)) and not _CLIMBING.search(path)
     return not CONNECTOR_PATHS.match(path)
 
 

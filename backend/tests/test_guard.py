@@ -85,7 +85,7 @@ def test_public_host_lets_the_connector_paths_through(client, public_host):
         "/.well-known/oauth-protected-resource/v1.0/mcp",
     ]:
         assert allowed({"path": path, "headers": [(b"host", PUBLIC.encode())]}, PUBLIC), path
-    for path in ["/mcpx", "/oauth/other", "/.well-known/security.txt", "/mcp/../api/boards"]:
+    for path in ["/mcpx", "/oauth/other", "/.well-known/security.txt", "/mcp/../api/boards", "/mcp\n"]:
         assert not allowed({"path": path, "headers": [(b"host", PUBLIC.encode())]}, PUBLIC), path
 
 
