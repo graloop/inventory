@@ -156,10 +156,20 @@ def _tar(path, files):
 def test_bad_archives_change_nothing(tmp_path):
     data_dir = _live(tmp_path)
     (tmp_path / "backups" / "not-an-archive.tar.gz").write_bytes(b"junk")
+    whole = tmp_path / "whole.tar.gz"
+    _tar(whole, {"inventory.db": b"x" * 50000})
+    (tmp_path / "backups" / "truncated.tar.gz").write_bytes(whole.read_bytes()[:200])
     _tar(tmp_path / "backups" / "no-db.tar.gz", {"photos/x.jpg": b"x"})
     _tar(tmp_path / "backups" / "bad-db.tar.gz", {"inventory.db": b"this is not a database" * 100})
     _tar(tmp_path / "backups" / "escape.tar.gz", {"../evil": b"x", "inventory.db": b"x"})
-    for name in ("not-an-archive.tar.gz", "no-db.tar.gz", "bad-db.tar.gz", "escape.tar.gz", "missing.tar.gz"):
+    for name in (
+        "not-an-archive.tar.gz",
+        "truncated.tar.gz",
+        "no-db.tar.gz",
+        "bad-db.tar.gz",
+        "escape.tar.gz",
+        "missing.tar.gz",
+    ):
         with pytest.raises(SystemExit, match="Nothing was changed|unsafe path"):
             restore(data_dir, name)
         _untouched(tmp_path)
@@ -189,3 +199,65 @@ def test_restored_folder_serves_the_board_and_photo(client, tmp_path):
     env = {**os.environ, "DATA_DIR": str(tmp_path)}
     done = subprocess.run([sys.executable, "-c", script], cwd=BACKEND, env=env, capture_output=True, text=True)
     assert "restored" in done.stdout, done.stderr
+
+
+def test_photos_with_no_database_are_saved_before_restore(tmp_path):
+    data_dir = _small_data_dir(tmp_path)
+    archive = make_backup(data_dir)
+    (tmp_path / "inventory.db").unlink()
+    _with_photo(tmp_path, "orphan.jpg", b"only copy of this photo")
+    restore(data_dir, archive)
+    assert _note(tmp_path) == "first"
+    (saved,) = [n for n in os.listdir(tmp_path / "backups") if n.startswith("inventory-before-restore-")]
+    with tarfile.open(tmp_path / "backups" / saved) as tar:
+        assert tar.extractfile("photos/orphan.jpg").read() == b"only copy of this photo"
+
+
+def test_before_restore_names_are_never_overwritten(tmp_path):
+    data_dir = _small_data_dir(tmp_path)
+    archive = make_backup(data_dir)
+    when = datetime.datetime(2026, 1, 1, 12, 0, 0)
+    for _ in range(2):
+        restore(data_dir, archive, now=when)
+    names = sorted(n for n in os.listdir(tmp_path / "backups") if n.startswith("inventory-before-restore-"))
+    assert names == [
+        "inventory-before-restore-2026-01-01-120000-2.tar.gz",
+        "inventory-before-restore-2026-01-01-120000.tar.gz",
+    ]
+
+
+def test_failed_swap_is_put_back(tmp_path, monkeypatch):
+    data_dir = _small_data_dir(tmp_path)
+    _with_photo(tmp_path, "live.jpg", b"live photo")
+    archive = make_backup(data_dir)
+    _set_note(tmp_path, "live")
+    real = os.rename
+
+    failed = []
+
+    def flaky(src, dst):
+        if str(dst) == str(tmp_path / "photos") and not failed:  # the last step of the swap, once
+            failed.append(1)
+            raise OSError("disk trouble")
+        real(src, dst)
+
+    monkeypatch.setattr(os, "rename", flaky)
+    with pytest.raises(SystemExit, match="Nothing was changed"):
+        restore(data_dir, archive)
+    monkeypatch.undo()
+    assert _note(tmp_path) == "live"
+    assert (tmp_path / "photos" / "live.jpg").read_bytes() == b"live photo"
+    assert [n for n in os.listdir(tmp_path) if n.startswith(".restore-")] == []
+
+
+def test_failed_archive_leaves_no_part_file(tmp_path):
+    data_dir = _small_data_dir(tmp_path)
+    (tmp_path / "backups").mkdir()
+    (tmp_path / "photos").mkdir()
+    (tmp_path / "photos" / "x.jpg").write_bytes(b"x")
+    final = str(tmp_path / "backups" / "no-such-folder" / "a.tar.gz")  # the .part can't even be created
+    with pytest.raises(OSError):
+        from app.backup import _write_archive
+
+        _write_archive(data_dir, final)
+    assert not list((tmp_path / "backups").rglob("*.part"))

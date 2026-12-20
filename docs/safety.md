@@ -52,8 +52,9 @@ checks the database, saves your current data as its own archive, and only then s
 (The code is `restore` in `backend/app/backup.py`.) Run it on the server (`sudo` if your user can't
 run `docker`).
 
-1. In Portainer: **Stacks**, `inventory`, **Stop this stack**. (The app must not be writing while
-   the files are replaced.)
+1. **Stop the stack first**: in Portainer, **Stacks**, `inventory`, **Stop this stack**. Don't skip
+   this: a running app keeps writing to the old database, and anything it writes after the restore
+   is lost or can corrupt the restored files.
 2. List the backups and copy the exact name of the one you want. The newest ones are in the volume:
 
    ```sh
@@ -68,9 +69,10 @@ run `docker`).
      python -m app.backup restore inventory-2026-12-19.tar.gz
    ```
 
-   `${TAG:-latest}` is the `TAG` variable of your stack in Portainer: it means "the tag you set,
-   or `latest` if you never set one". Use the same one as the stack, so the code that restores is
-   the code that wrote the backup.
+   `${TAG:-latest}` is read from your server's shell, not from Portainer: if you never set `TAG`
+   on the stack, leave the command as it is (it means `latest`). If your stack sets `TAG` in
+   Portainer, type the same value in front, e.g. `TAG=0.1.0 docker run ...`, so the code that
+   restores is the code that wrote the backup.
 
    If the backup is only in your outside folder (not in the volume), add
    `-v /mnt/backups/inventory:/backup:ro` before the image name and give `/backup/inventory-2026-12-19.tar.gz`

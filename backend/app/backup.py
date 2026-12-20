@@ -21,6 +21,7 @@ import sqlite3
 import sys
 import tarfile
 import tempfile
+import zlib
 
 from .config import get_settings
 
@@ -35,42 +36,51 @@ def _write_archive(data_dir: str, final: str) -> None:
     db = os.path.join(data_dir, "inventory.db")
     partial = final + ".part"  # a backup cut short must never replace a good one
 
-    with tempfile.TemporaryDirectory() as tmp:
-        copy = os.path.join(tmp, "inventory.db")
-        # Read-only: never makes an empty database.
-        source = sqlite3.connect(f"{pathlib.Path(db).resolve().as_uri()}?mode=ro", uri=True)
-        target = sqlite3.connect(copy)
-        with target:
-            source.backup(target)
-        source.close()
-        # Check the copy opens and reads before trusting it.
-        verdict = target.execute("PRAGMA integrity_check").fetchone()[0]
-        target.close()
-        if verdict != "ok":
-            raise SystemExit(f"The backup failed its check ({verdict}); the old backups are untouched.")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = os.path.join(tmp, "inventory.db")
+            # Read-only: never makes an empty database.
+            source = sqlite3.connect(f"{pathlib.Path(db).resolve().as_uri()}?mode=ro", uri=True)
+            target = sqlite3.connect(copy)
+            with target:
+                source.backup(target)
+            source.close()
+            # Check the copy opens and reads before trusting it.
+            verdict = target.execute("PRAGMA integrity_check").fetchone()[0]
+            target.close()
+            if verdict != "ok":
+                raise SystemExit(f"The backup failed its check ({verdict}); the old backups are untouched.")
 
-        with tarfile.open(partial, "w:gz") as archive:
-            archive.add(copy, arcname="inventory.db")
-            photos = os.path.join(data_dir, "photos")
-            if os.path.isdir(photos):  # no photo yet: nothing to add; backups/ is never added
-                archive.add(photos, arcname="photos")
-    # Check the archive reads back and holds the database before it replaces a good one.
-    with tarfile.open(partial) as archive:
-        if "inventory.db" not in archive.getnames():
+            with tarfile.open(partial, "w:gz") as archive:
+                archive.add(copy, arcname="inventory.db")
+                photos = os.path.join(data_dir, "photos")
+                if os.path.isdir(photos):  # no photo yet: nothing to add; backups/ is never added
+                    archive.add(photos, arcname="photos")
+        # Check the archive reads back and holds the database before it replaces a good one.
+        with tarfile.open(partial) as archive:
+            if "inventory.db" not in archive.getnames():
+                raise SystemExit("The archive has no inventory.db; the old backups are untouched.")
+        os.replace(partial, final)
+    finally:
+        if os.path.exists(partial):  # whatever went wrong, no half-written file stays
             os.remove(partial)
-            raise SystemExit("The archive has no inventory.db; the old backups are untouched.")
-    os.replace(partial, final)
 
 
 def _write_raw_archive(data_dir: str, final: str) -> None:
     """The files as they are (database, its -wal/-shm, photos/), for a database too damaged to
-    copy with SQLite's backup API: restoring is the very time this is likely."""
+    copy with SQLite's backup API, or missing: restoring is the very time this is likely."""
     partial = final + ".part"
-    with tarfile.open(partial, "w:gz") as archive:
-        for name in ("inventory.db", "inventory.db-wal", "inventory.db-shm", "photos"):
-            if os.path.exists(os.path.join(data_dir, name)):
-                archive.add(os.path.join(data_dir, name), arcname=name)
-    os.replace(partial, final)
+    try:
+        with tarfile.open(partial, "w:gz") as archive:
+            for name in ("inventory.db", "inventory.db-wal", "inventory.db-shm", "photos"):
+                if os.path.exists(os.path.join(data_dir, name)):
+                    archive.add(os.path.join(data_dir, name), arcname=name)
+        with tarfile.open(partial) as archive:  # reads back, like the other kind
+            archive.getnames()
+        os.replace(partial, final)
+    finally:
+        if os.path.exists(partial):
+            os.remove(partial)
 
 
 def make_backup(data_dir: str, keep: int = 14, today: datetime.date | None = None) -> str:
@@ -105,16 +115,30 @@ def _unpack(archive_path: str, into: str) -> None:
         archive.extractall(into, members=members)
 
 
+def _unused_name(folder: str, stem: str) -> str:
+    """folder/stem.tar.gz, or stem-2, stem-3... if that name is taken: a safety copy is never overwritten."""
+    path, n = os.path.join(folder, f"{stem}.tar.gz"), 1
+    while os.path.exists(path):
+        n += 1
+        path = os.path.join(folder, f"{stem}-{n}.tar.gz")
+    return path
+
+
 def restore(data_dir: str, file: str, say=print, now: datetime.datetime | None = None) -> None:
-    """Puts an archive back as the current data. Until the very last step the live data is
-    untouched, and the current data is first saved as its own archive."""
+    """Puts an archive back as the current data. The rule: nothing live is deleted unless it is
+    in a before-restore archive that was written and read back. Until the swap the live data is
+    untouched, and a swap that fails half-way is put back."""
     folder = os.path.join(data_dir, BACKUPS)
     path = file if os.path.isfile(file) else os.path.join(folder, file)
     if not os.path.isfile(path):
         raise SystemExit(f"There is no backup file '{file}' (looked as given and in {folder}). Nothing was changed.")
     say(f"1. Found {path}")
 
+    live_db = os.path.join(data_dir, "inventory.db")
+    photos = os.path.join(data_dir, "photos")
+    live = [live_db, live_db + "-wal", live_db + "-shm", photos]
     work = tempfile.mkdtemp(prefix=".restore-", dir=data_dir)  # a fresh name each time, so a leftover never collides
+    keep_work = False
     try:
         try:
             new = os.path.join(work, "new")
@@ -132,40 +156,53 @@ def restore(data_dir: str, file: str, say=print, now: datetime.datetime | None =
             os.makedirs(os.path.join(new, "photos"), exist_ok=True)  # an archive without photos means none
             say("2. Unpacked it on the side and checked the database: ok")
 
-            live_db = os.path.join(data_dir, "inventory.db")
-            if os.path.isfile(live_db):
+            saved = None
+            if any(os.path.exists(f) for f in live):  # a database, or only photos: either is worth saving
                 stamp = (now or datetime.datetime.now()).strftime("%Y-%m-%d-%H%M%S")
-                saved = os.path.join(folder, f"inventory-before-restore-{stamp}.tar.gz")
                 os.makedirs(folder, exist_ok=True)
+                saved = _unused_name(folder, f"inventory-before-restore-{stamp}")
                 try:
                     _write_archive(data_dir, saved)
                 except (SystemExit, sqlite3.Error):
                     _write_raw_archive(data_dir, saved)
-                    say("3. The current database looked damaged, so it was saved as it is")
+                    say("3. The current database looked damaged or was missing, so the files were saved as they are")
                 say(f"3. Saved the current data as {saved} (keep it until you're sure; delete it by hand)")
             else:
-                saved = None
-                say("3. There was no current database, so nothing to save first")
-        except (tarfile.TarError, sqlite3.Error, OSError) as error:
+                say("3. There was no previous data, so nothing to save first")
+        except (tarfile.TarError, sqlite3.Error, OSError, EOFError, zlib.error) as error:
             raise SystemExit(f"Restore stopped: {error}. Nothing was changed.") from error
 
+        # Swap: the old files go aside first, then the new ones in; each move is noted so a
+        # failure half-way can be undone in reverse.
+        old, moves = os.path.join(work, "old"), []
+
+        def move(src: str, dst: str) -> None:
+            os.rename(src, dst)
+            moves.append((src, dst))
+
         try:
-            for suffix in ("", "-wal", "-shm"):
-                if suffix and os.path.exists(live_db + suffix):
-                    os.remove(live_db + suffix)
-            os.replace(db, live_db)
-            old_photos = os.path.join(work, "old-photos")
-            photos = os.path.join(data_dir, "photos")
-            if os.path.isdir(photos):
-                os.rename(photos, old_photos)
-            os.rename(os.path.join(new, "photos"), photos)
+            os.mkdir(old)
+            for f in live:
+                if os.path.exists(f):
+                    move(f, os.path.join(old, os.path.basename(f)))
+            move(db, live_db)
+            move(os.path.join(new, "photos"), photos)
         except OSError as error:
-            raise SystemExit(
-                f"Restore failed while swapping the files: {error}. Your previous data is in {saved}."
-            ) from error
+            try:
+                for src, dst in reversed(moves):
+                    os.rename(dst, src)
+            except OSError:
+                keep_work = True  # the old files may still be in there: never delete them
+                where = f"in {saved}" if saved else f"in {old}"
+                raise SystemExit(
+                    f"Restore failed while swapping the files ({error}) and couldn't be undone. "
+                    f"Your previous data is {where}."
+                ) from error
+            raise SystemExit(f"Restore failed while swapping the files ({error}). Nothing was changed.") from error
         say("4. Swapped the database and photos in")
     finally:
-        shutil.rmtree(work, ignore_errors=True)
+        if not keep_work:
+            shutil.rmtree(work, ignore_errors=True)
     say(f"Restored from {path}")
 
 
