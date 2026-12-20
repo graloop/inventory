@@ -216,7 +216,8 @@ Split across up to 4 subagents by file: (a) boards + add, (b) board detail, (c) 
 
 - [ ] **Step 1:** `docker compose -f docker-compose.build.yml up --build`, then `curl -s localhost:8040/api/health` → `{"status":"ok",...}`; `curl -s -o /dev/null -w "%{http_code}" -H "Host: inventory-mcp.graloop.com" localhost:8040/` → `404` with `MCP_ENABLED=true` and a test hash.
 - [ ] **Step 2:** `docs/server.md`: Portainer stack, phone home screen, the Cloudflare tunnel to `inventory-mcp.graloop.com` → the container (connector only), making the hash with `docker exec -it inventory python -m app.mcp.hashpw`, adding the connector in claude.ai. Never forward 8040.
-- [ ] **Step 3: Commit** `Docker, CI and server guide`. Ask the user before any push. **End of stage 4:** walk the user through Portainer and claude.ai step by step, stop.
+- [ ] **Step 3: On the phone** (with the user): open `http://<server>:8040` on the home Wi-Fi, add it to the home screen, then from the home-screen app press **Take photo** on Add board: the camera opens, the photo saves, the board shows on the Boards list. Same for **Upload** from the photo library. Fix anything that fails before going on.
+- [ ] **Step 4: Commit** `Docker, CI and server guide`. Ask the user before any push. **End of stage 4:** walk the user through Portainer and claude.ai step by step, stop.
 
 ## Stage 5: Keeping it safe
 
