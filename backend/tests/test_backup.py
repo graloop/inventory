@@ -11,7 +11,7 @@ import textwrap
 
 import pytest
 
-from app.backup import make_backup
+from app.backup import make_backup, restore
 from app.config import get_settings
 from tests.test_boards import FIXTURES, photo
 
@@ -24,8 +24,29 @@ def _board(client):
 
 def _small_data_dir(tmp_path):
     """A data folder of its own with a tiny database, so these tests never touch the shared one."""
-    sqlite3.connect(tmp_path / "inventory.db").close()
+    _set_note(tmp_path, "first")
     return str(tmp_path)
+
+
+def _set_note(folder, text):
+    db = sqlite3.connect(folder / "inventory.db")
+    with db:
+        db.execute("CREATE TABLE IF NOT EXISTS note (text TEXT)")
+        db.execute("DELETE FROM note")
+        db.execute("INSERT INTO note VALUES (?)", (text,))
+    db.close()
+
+
+def _note(folder):
+    db = sqlite3.connect(folder / "inventory.db")
+    (text,) = db.execute("SELECT text FROM note").fetchone()
+    db.close()
+    return text
+
+
+def _with_photo(folder, name, data):
+    (folder / "photos").mkdir(exist_ok=True)
+    (folder / "photos" / name).write_bytes(data)
 
 
 def test_archive_holds_database_and_photo_but_not_backups(client):
@@ -64,14 +85,81 @@ def test_missing_database_fails_and_makes_no_empty_one(tmp_path):
     assert not (tmp_path / "inventory.db").exists()
 
 
-def test_restore_brings_back_the_board_and_its_photo(client, tmp_path):
+def test_restore_brings_back_the_database_and_photo_bytes(tmp_path, capsys):
+    folder = tmp_path
+    data_dir = _small_data_dir(folder)
+    _with_photo(folder, "a.jpg", b"original bytes")
+    archive = make_backup(data_dir)
+    _set_note(folder, "changed")
+    _with_photo(folder, "b.jpg", b"added later")
+    restore(data_dir, os.path.basename(archive))  # a bare name is looked up in backups/
+    assert _note(folder) == "first"
+    assert (folder / "photos" / "a.jpg").read_bytes() == b"original bytes"
+    assert not (folder / "photos" / "b.jpg").exists()
+    assert capsys.readouterr().out.strip().endswith(f"Restored from {archive}")
+    assert [n for n in os.listdir(folder) if n.startswith(".restore-")] == []
+
+
+def test_restore_saves_the_current_data_and_can_be_undone(tmp_path):
+    data_dir = _small_data_dir(tmp_path)
+    archive = make_backup(data_dir)
+    _set_note(tmp_path, "newer")
+    _with_photo(tmp_path, "new.jpg", b"newer photo")
+    restore(data_dir, archive)
+    (saved,) = [n for n in os.listdir(tmp_path / "backups") if n.startswith("inventory-before-restore-")]
+    restore(data_dir, saved)  # restoring the safety copy rolls back
+    assert _note(tmp_path) == "newer"
+    assert (tmp_path / "photos" / "new.jpg").read_bytes() == b"newer photo"
+    restore(data_dir, archive)  # twice in a row: no leftover collides
+    assert _note(tmp_path) == "first"
+
+
+def _untouched(tmp_path):
+    assert _note(tmp_path) == "live"
+    assert (tmp_path / "photos" / "live.jpg").read_bytes() == b"live photo"
+    assert [n for n in os.listdir(tmp_path) if n.startswith(".restore-")] == []
+    assert not [n for n in os.listdir(tmp_path / "backups") if "before-restore" in n]
+
+
+def _live(tmp_path):
+    _set_note(tmp_path, "live")
+    _with_photo(tmp_path, "live.jpg", b"live photo")
+    (tmp_path / "backups").mkdir()
+    return str(tmp_path)
+
+
+def _tar(path, files):
+    """An archive of {name: bytes} (a name ending in / is a folder)."""
+    import io
+
+    with tarfile.open(path, "w:gz") as tar:
+        for name, data in files.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+
+
+def test_bad_archives_change_nothing(tmp_path):
+    data_dir = _live(tmp_path)
+    (tmp_path / "backups" / "not-an-archive.tar.gz").write_bytes(b"junk")
+    _tar(tmp_path / "backups" / "no-db.tar.gz", {"photos/x.jpg": b"x"})
+    _tar(tmp_path / "backups" / "bad-db.tar.gz", {"inventory.db": b"this is not a database" * 100})
+    _tar(tmp_path / "backups" / "escape.tar.gz", {"../evil": b"x", "inventory.db": b"x"})
+    for name in ("not-an-archive.tar.gz", "no-db.tar.gz", "bad-db.tar.gz", "escape.tar.gz", "missing.tar.gz"):
+        with pytest.raises(SystemExit, match="Nothing was changed|unsafe path"):
+            restore(data_dir, name)
+        _untouched(tmp_path)
+    assert not (tmp_path.parent / "evil").exists()
+
+
+def test_restored_folder_serves_the_board_and_photo(client, tmp_path):
     board_id = _board(client)
     archive = make_backup(get_settings().data_dir)
-    with tarfile.open(archive) as tar:
-        tar.extractall(tmp_path, filter="data")
+    sqlite3.connect(tmp_path / "inventory.db").close()  # a fresh folder with an empty database
+    restore(str(tmp_path), archive)
+    # The app reads DATA_DIR once at start-up, so a fresh process is pointed at the restored folder.
     (restored,) = (tmp_path / "photos").iterdir()
     assert restored.read_bytes() == (FIXTURES / "fake-board.jpg").read_bytes()
-    # The app reads DATA_DIR once at start-up, so a fresh process is pointed at the unpacked folder.
     script = textwrap.dedent(
         f"""
         from fastapi.testclient import TestClient

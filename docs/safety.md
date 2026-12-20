@@ -47,73 +47,43 @@ from time to time (a USB drive, another computer, a cloud drive).
 
 ### Restore a backup
 
-The steps never delete your current data before the backup is known to be good: the backup is
-unpacked on the side first, your current files are moved aside (not deleted), and you delete them
-only once the app looks right. Run the commands on the server (`sudo` if your user can't run
-`docker`). First set three names once, in the same terminal, so the commands below can be pasted
-as they are:
-
-```sh
-TAG=latest                       # the same as the TAG variable of your stack in Portainer
-BACKUPS=/mnt/backups/inventory   # the folder the backups were copied to
-IMAGE=ghcr.io/graloop/inventory:$TAG
-```
+One command does it, and it checks before it changes anything: it unpacks the backup on the side,
+checks the database, saves your current data as its own archive, and only then swaps the files in.
+(The code is `restore` in `backend/app/backup.py`.) Run it on the server (`sudo` if your user can't
+run `docker`).
 
 1. In Portainer: **Stacks**, `inventory`, **Stop this stack**. (The app must not be writing while
    the files are replaced.)
-2. List the backups and copy the exact name of the one you want:
+2. List the backups and copy the exact name of the one you want. The newest ones are in the volume:
 
    ```sh
-   ls -l "$BACKUPS"
+   docker run --rm -v inventory_data:/data ghcr.io/graloop/inventory:${TAG:-latest} ls -l /data/backups
    ```
 
-   Then `FILE=inventory-2026-12-19.tar.gz` (your name, from that list).
-3. Unpack it into `/data/restore.tmp`, a side folder in the volume. This runs the Inventory image
-   just to unpack, as the app's own user, so the app can still write to the files afterwards:
+   (Or look in the backup folder you gave `backup.sh`, e.g. `ls -l /mnt/backups/inventory`.)
+3. Restore it, with your file's name in place of `inventory-2026-12-19.tar.gz`:
 
    ```sh
-   docker run --rm --entrypoint sh -v inventory_data:/data -v "$BACKUPS":/backup:ro "$IMAGE" \
-     -c "rm -rf /data/restore.tmp && mkdir /data/restore.tmp && tar -xzf /backup/$FILE -C /data/restore.tmp && mkdir -p /data/restore.tmp/photos"
+   docker run --rm -v inventory_data:/data ghcr.io/graloop/inventory:${TAG:-latest} \
+     python -m app.backup restore inventory-2026-12-19.tar.gz
    ```
 
-4. Check it before going on. This should list `inventory.db` and the `photos` folder (empty only
-   if you had no photos that day), then print `('ok',)`:
+   `${TAG:-latest}` is the `TAG` variable of your stack in Portainer: it means "the tag you set,
+   or `latest` if you never set one". Use the same one as the stack, so the code that restores is
+   the code that wrote the backup.
 
-   ```sh
-   docker run --rm --entrypoint sh -v inventory_data:/data "$IMAGE" -c "ls -l /data/restore.tmp /data/restore.tmp/photos | head -20"
-   docker run --rm --entrypoint python -v inventory_data:/data "$IMAGE" \
-     -c "import sqlite3; print(sqlite3.connect('/data/restore.tmp/inventory.db').execute('PRAGMA integrity_check').fetchone())"
-   ```
-
-   Anything else (an error, no `inventory.db`): stop here. Your data hasn't been touched; try
-   another backup from step 2.
-5. Move the current database and photos aside into `/data/before-restore`, not deleted:
-
-   ```sh
-   docker run --rm --entrypoint sh -v inventory_data:/data "$IMAGE" \
-     -c "test ! -e /data/before-restore && mkdir /data/before-restore && mkdir -p /data/photos && mv /data/inventory.db* /data/photos /data/before-restore/"
-   ```
-
-   If it says nothing and returns to the prompt, it worked. If `/data/before-restore` already
-   exists, an earlier restore left it: it refuses rather than mix them. Look at it, and delete or
-   move it yourself first.
-6. Move the restored files in:
-
-   ```sh
-   docker run --rm --entrypoint sh -v inventory_data:/data "$IMAGE" \
-     -c "mv /data/restore.tmp/inventory.db /data/restore.tmp/photos /data/ && rmdir /data/restore.tmp"
-   ```
-
-7. In Portainer: **Start this stack**. Open the page: the boards and photos are as they were that
+   If the backup is only in your outside folder (not in the volume), add
+   `-v /mnt/backups/inventory:/backup:ro` before the image name and give `/backup/inventory-2026-12-19.tar.gz`
+   as the file.
+4. Read what it printed. It says one line per step, then **`Restored from ...`**: done. Anything
+   else is an error message, and then nothing was changed: fix what it says (a wrong name, a
+   damaged file) or try another backup.
+5. In Portainer: **Start this stack**. Open the page: the boards and photos are as they were that
    day. Look at a few boards and open a photo.
-8. Only when it all looks right, delete the files that were moved aside:
-
-   ```sh
-   docker run --rm --entrypoint sh -v inventory_data:/data "$IMAGE" -c "rm -rf /data/before-restore"
-   ```
-
-   If it doesn't look right, stop the stack, and move `inventory.db*` and `photos` back from
-   `/data/before-restore` the same way (they are your untouched originals).
+6. **To undo**, stop the stack and run the same command with the file the restore named in its
+   step 3, `inventory-before-restore-<date>-<time>.tar.gz`: that is your data as it was just
+   before the restore. These files are never deleted by the daily backups; delete them by hand
+   once you're sure.
 
 ## Never put the page on the internet
 
