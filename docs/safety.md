@@ -82,7 +82,8 @@ run `docker`).
    day. Look at a few boards and open a photo.
 6. **To undo**, stop the stack and run the same command with the file the restore named in its
    step 3, `inventory-before-restore-<date>-<time>.tar.gz`: that is your data as it was just
-   before the restore. These files are never deleted by the daily backups; delete them by hand
+   before the restore (if the database was damaged, it says so and saves the files as they were, so
+   nothing is lost). These files are never deleted by the daily backups; delete them by hand
    once you're sure.
 
 ## Never put the page on the internet

@@ -114,6 +114,20 @@ def test_restore_saves_the_current_data_and_can_be_undone(tmp_path):
     assert _note(tmp_path) == "first"
 
 
+def test_damaged_live_database_is_saved_as_it_is_and_restore_goes_on(tmp_path):
+    data_dir = _small_data_dir(tmp_path)
+    archive = make_backup(data_dir)
+    junk = b"this is not a database" * 100
+    (tmp_path / "inventory.db").write_bytes(junk)
+    _with_photo(tmp_path, "live.jpg", b"live photo")
+    restore(data_dir, archive)
+    assert _note(tmp_path) == "first"
+    (saved,) = [n for n in os.listdir(tmp_path / "backups") if n.startswith("inventory-before-restore-")]
+    with tarfile.open(tmp_path / "backups" / saved) as tar:
+        assert tar.extractfile("inventory.db").read() == junk
+        assert tar.extractfile("photos/live.jpg").read() == b"live photo"
+
+
 def _untouched(tmp_path):
     assert _note(tmp_path) == "live"
     assert (tmp_path / "photos" / "live.jpg").read_bytes() == b"live photo"

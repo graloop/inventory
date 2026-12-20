@@ -62,6 +62,17 @@ def _write_archive(data_dir: str, final: str) -> None:
     os.replace(partial, final)
 
 
+def _write_raw_archive(data_dir: str, final: str) -> None:
+    """The files as they are (database, its -wal/-shm, photos/), for a database too damaged to
+    copy with SQLite's backup API: restoring is the very time this is likely."""
+    partial = final + ".part"
+    with tarfile.open(partial, "w:gz") as archive:
+        for name in ("inventory.db", "inventory.db-wal", "inventory.db-shm", "photos"):
+            if os.path.exists(os.path.join(data_dir, name)):
+                archive.add(os.path.join(data_dir, name), arcname=name)
+    os.replace(partial, final)
+
+
 def make_backup(data_dir: str, keep: int = 14, today: datetime.date | None = None) -> str:
     """Writes today's archive (a second run the same day replaces it), drops the oldest
     ones beyond `keep`, and returns the archive's path."""
@@ -126,7 +137,11 @@ def restore(data_dir: str, file: str, say=print, now: datetime.datetime | None =
                 stamp = (now or datetime.datetime.now()).strftime("%Y-%m-%d-%H%M%S")
                 saved = os.path.join(folder, f"inventory-before-restore-{stamp}.tar.gz")
                 os.makedirs(folder, exist_ok=True)
-                _write_archive(data_dir, saved)
+                try:
+                    _write_archive(data_dir, saved)
+                except (SystemExit, sqlite3.Error):
+                    _write_raw_archive(data_dir, saved)
+                    say("3. The current database looked damaged, so it was saved as it is")
                 say(f"3. Saved the current data as {saved} (keep it until you're sure; delete it by hand)")
             else:
                 saved = None
