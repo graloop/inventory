@@ -32,7 +32,7 @@ function drawBoards(container, { boards, devices, bags, unreadSupplies, onlyUnre
           supplies: plural(unreadSupplies.length, t("{n} supply"), t("{n} supplies")),
         }),
       )
-    : el("p", { class: "status" }, t("Nothing waits to be read."));
+    : el("p", { class: "status" }, onlyUnread ? t("Nothing left to read") : t("Nothing waits to be read."));
 
   draw(
     container,
@@ -84,9 +84,7 @@ function drawBoards(container, { boards, devices, bags, unreadSupplies, onlyUnre
           ),
         )
       : null,
-    !shown.length && !(onlyUnread && unreadSupplies.length)
-      ? el("p", { class: "status" }, onlyUnread ? t("Nothing to read.") : t("No boards yet. Add one."))
-      : null,
+    !onlyUnread && !shown.length ? el("p", { class: "status" }, t("No boards yet. Add one.")) : null,
   );
 }
 

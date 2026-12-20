@@ -23,6 +23,11 @@ export function select(options, selected) {
   return menu;
 }
 
+// The plain-words box on an unread board or supply: what the Claude extension should do here.
+export function readingBox(text) {
+  return el("section", { class: "panel" }, el("p", {}, text));
+}
+
 export function badge(text) {
   return el("span", { class: "badge" }, text);
 }

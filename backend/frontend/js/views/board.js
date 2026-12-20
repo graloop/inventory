@@ -1,6 +1,7 @@
 // One board (/board/5): its photos at full width (tap one for the original), the
 // parts found on it, and the board's name, device and bag. Every change is saved
-// the moment a field is left, so "Save and next" only has to mark the board read.
+// the moment a field is left, and "Save and next" also reads every box itself (the Claude
+// extension may fill a box without a change event) before it marks the board read.
 // Written for the Claude extension too: plain labels, one group of fields per part.
 
 import { api, json } from "../core/api.js";
@@ -8,7 +9,7 @@ import { plural, t } from "../core/i18n.js";
 import { PART_KINDS, kindLabel } from "../core/kinds.js";
 import { go, screenNumber } from "../core/router.js";
 import { draw, el, hideStatus, showStatus, twoClickButton } from "../core/ui.js";
-import { bagPicker, checkField, devicePicker, field, photoSection, select } from "../core/widgets.js";
+import { bagPicker, checkField, devicePicker, field, photoSection, readingBox, select } from "../core/widgets.js";
 
 const TEXT_FIELDS = { designator: "20", marking: "100", part_number: "100", description: "200" };
 
@@ -113,6 +114,7 @@ export async function render(container, { id }) {
 
   // --- Parts ---
   const list = el("ul", { class: "parts" });
+  const rows = []; // one per part on the page: its last saved part and its boxes
   const partsHeading = el("h3", {});
   let numbered = 0; // each part keeps its number, so deleting one never renames the others
   const countParts = () => (partsHeading.textContent = plural(list.children.length, t("{n} part"), t("{n} parts")));
@@ -121,7 +123,8 @@ export async function render(container, { id }) {
     const n = ++numbered;
     const fields = partFields();
     fields.fill(part);
-    const row = { part, item: el("li", {}) };
+    const row = { part, fields, item: el("li", {}) };
+    rows.push(row);
     // One field changed: send that one (the server clears "needs review" on a save by hand, and says so).
     const change = (key) =>
       queue(async () => {
@@ -149,6 +152,7 @@ export async function render(container, { id }) {
           try {
             await api(`/api/parts/${part.id}`, { method: "DELETE" });
             row.item.remove();
+            rows.splice(rows.indexOf(row), 1);
             countParts();
           } catch (err) {
             failed(err);
@@ -164,6 +168,13 @@ export async function render(container, { id }) {
   const newPart = partFields();
   const addPartButton = el("button", { type: "submit" }, t("Add part"));
   const addPart = el("form", { class: "panel" }, el("h3", {}, t("Add part")), newPart.element, addPartButton);
+  // A plain promise, not async: the callers hold the try.
+  const createPart = (body) =>
+    api(`/api/boards/${id}/parts`, json("POST", body)).then((part) => {
+      list.append(partRow(part));
+      countParts();
+      newPart.fill();
+    });
   addPart.addEventListener("submit", (e) => {
     e.preventDefault();
     // Read now, not when the job runs: by then a first tap has emptied the form, and a second would add a blank part.
@@ -172,9 +183,7 @@ export async function render(container, { id }) {
     queue(async () => {
       hideStatus(status);
       try {
-        list.append(partRow(await api(`/api/boards/${id}/parts`, json("POST", body))));
-        countParts();
-        newPart.fill();
+        await createPart(body);
       } catch (err) {
         failed(err);
       } finally {
@@ -183,12 +192,38 @@ export async function render(container, { id }) {
     });
   });
 
+  // Runs in the queue. Reads every box as it is now and saves what differs from the last save, then the
+  // Add part form if it has a marking or a part number. The whole part goes, so "needs review" stays as shown.
+  async function saveEveryPart() {
+    const differs = (row, body) => Object.keys(body).some((key) => (row.part[key] ?? "") !== body[key]);
+    let failure = null;
+    for (const row of [...rows]) {
+      const body = row.fields.read();
+      if (!differs(row, body)) continue;
+      try {
+        row.part = await api(`/api/parts/${row.part.id}`, json("PATCH", body));
+        row.fields.fill(row.part);
+      } catch (err) {
+        failure ??= err;
+      }
+    }
+    if (newPart.inputs.marking.value.trim() || newPart.inputs.part_number.value.trim()) {
+      try {
+        await createPart(newPart.read());
+      } catch (err) {
+        failure ??= err;
+      }
+    }
+    if (failure) throw failure; // the board stays unread, and the page says why
+  }
+
   // --- Save and next, delete ---
   const saveNext = el("button", { type: "button" }, t("Save and next"));
   saveNext.addEventListener("click", () =>
     queue(async () => {
       hideStatus(status);
       try {
+        await saveEveryPart();
         const { next_id } = await api(`/api/boards/${id}/read`, { method: "POST" });
         if (shown === screenNumber()) go(next_id ? `/board/${next_id}` : "/?unread=1");
       } catch (err) {
@@ -221,14 +256,14 @@ export async function render(container, { id }) {
       el("a", { class: "btn-ghost btn", href: "/?unread=1" }, t("Waiting to be read")),
     ),
     status,
+    board.unread
+      ? readingBox(
+          t(
+            "Look at every photo. Add one row per part you can read: marking as printed, part number, type, short description, quantity. Tick “Needs review” when unsure; never guess. Then press Save and next.",
+          ),
+        )
+      : null,
     el("section", { class: "panel" }, field(t("Board name"), name), device.element, bag.element),
-    el(
-      "p",
-      { class: "status" },
-      t(
-        "To read this board: look at every photo, add one part per row (marking, part number, type, short description, quantity), tick Needs review when unsure, then press Save and next.",
-      ),
-    ),
     photos,
     el("section", { class: "parts-section" }, partsHeading, list),
     addPart,

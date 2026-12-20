@@ -44,7 +44,7 @@ export const FR = {
   "{boards} and {supplies} wait to be read": "{boards} et {supplies} attendent d'être lues",
   "Nothing waits to be read.": "Rien n'attend d'être lu.",
   "Supplies waiting to be read": "Fournitures en attente de lecture",
-  "Nothing to read.": "Rien à lire.",
+  "Nothing left to read": "Il ne reste rien à lire",
   "No boards yet. Add one.": "Aucune carte pour l'instant. Ajoutez-en une.",
   Device: "Appareil",
   "New device…": "Nouvel appareil…",
@@ -97,8 +97,10 @@ export const FR = {
   "Add part": "Ajouter un composant",
   "Add photos": "Ajouter des photos",
   "Choose a photo first.": "Choisissez d'abord une photo.",
-  "To read this board: look at every photo, add one part per row (marking, part number, type, short description, quantity), tick Needs review when unsure, then press Save and next.":
-    "Pour lire cette carte : regardez chaque photo, ajoutez un composant par ligne (marquage, numéro de pièce, type, courte description, quantité), cochez À vérifier en cas de doute, puis appuyez sur Enregistrer et suivante.",
+  "Look at every photo. Add one row per part you can read: marking as printed, part number, type, short description, quantity. Tick “Needs review” when unsure; never guess. Then press Save and next.":
+    "Regardez chaque photo. Ajoutez une ligne par composant lisible : marquage tel qu'imprimé, numéro de pièce, type, courte description, quantité. Cochez « À vérifier » en cas de doute ; ne devinez jamais. Puis appuyez sur Enregistrer et suivante.",
+  "Look at the photo. Fill in the type, the size or spec, and a count or an amount. Tick “Needs review” when unsure; never guess. Then press Save and next.":
+    "Regardez la photo. Remplissez le type, la taille ou la description, et un nombre ou une quantité. Cochez « À vérifier » en cas de doute ; ne devinez jamais. Puis appuyez sur Enregistrer et suivante.",
   "Save and next": "Enregistrer et suivante",
   "Delete board": "Supprimer la carte",
   "Click again: the board, its parts and photos are deleted":

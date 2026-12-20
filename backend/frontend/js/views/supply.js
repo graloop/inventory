@@ -1,12 +1,13 @@
 // One supply (/supply/5): kind, spec, how much (a count or few / some / lots, never both),
-// bag, notes and photos. An unread supply has photos and no spec yet: Claude fills it in here.
+// bag, notes and photos. An unread supply has photos and no spec yet: Claude fills it in here
+// and presses Save and next, which saves the boxes and opens the next unread supply.
 
 import { api, json } from "../core/api.js";
 import { t } from "../core/i18n.js";
 import { AMOUNTS, SUPPLY_KINDS, kindLabel } from "../core/kinds.js";
 import { go, screenNumber } from "../core/router.js";
 import { draw, el, hideStatus, showStatus, twoClickButton } from "../core/ui.js";
-import { bagPicker, checkField, field, photoSection, select } from "../core/widgets.js";
+import { bagPicker, checkField, field, photoSection, readingBox, select } from "../core/widgets.js";
 
 export async function render(container, { id }) {
   const shown = screenNumber();
@@ -55,24 +56,45 @@ export async function render(container, { id }) {
     checkField(t("Needs review"), review),
     el("button", { type: "submit" }, t("Save supply")),
   );
+  // Reads the boxes as they are now (not from change events), so it also works on values set by script.
+  async function save() {
+    const body = {
+      kind: kind.value,
+      spec: spec.value,
+      qty: count.value === "" ? null : Number(count.value),
+      amount: amount.value || null,
+      bag_id: await bag.value(),
+      notes: notes.value,
+      needs_review: review.checked,
+    };
+    return api(`/api/supplies/${id}`, json("PATCH", body)).then((saved) => {
+      heading.textContent = title(saved);
+      showStatus(status, t("Saved"));
+      return saved;
+    });
+  }
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     hideStatus(status);
     try {
-      const saved = await api(
-        `/api/supplies/${id}`,
-        json("PATCH", {
-          kind: kind.value,
-          spec: spec.value,
-          qty: count.value === "" ? null : Number(count.value),
-          amount: amount.value || null,
-          bag_id: await bag.value(),
-          notes: notes.value,
-          needs_review: review.checked,
-        }),
-      );
-      heading.textContent = title(saved);
-      showStatus(status, t("Saved"));
+      await save();
+    } catch (err) {
+      showStatus(status, err.message, true);
+    }
+  });
+
+  // An unread supply has no spec; once it has one it is read. Next: the next unread supply, then the
+  // next unread board, then the unread list.
+  const saveNext = el("button", { type: "button" }, t("Save and next"));
+  saveNext.addEventListener("click", async () => {
+    hideStatus(status);
+    try {
+      if (!spec.value.trim()) throw new Error(t("Fill in: {field}", { field: t("Spec") }));
+      await save();
+      const supplies = (await api("/api/supplies?unread=1")).filter((other) => other.id !== supply.id);
+      const boards = supplies.length ? [] : await api("/api/boards?unread=1");
+      if (shown === screenNumber())
+        go(supplies.length ? `/supply/${supplies[0].id}` : boards.length ? `/board/${boards[0].id}` : "/?unread=1");
     } catch (err) {
       showStatus(status, err.message, true);
     }
@@ -99,8 +121,15 @@ export async function render(container, { id }) {
     container,
     el("div", { class: "screen-head" }, heading, el("a", { class: "btn-ghost btn", href: "/supplies" }, t("Supplies"))),
     status,
+    supply.unread
+      ? readingBox(
+          t(
+            "Look at the photo. Fill in the type, the size or spec, and a count or an amount. Tick “Needs review” when unsure; never guess. Then press Save and next.",
+          ),
+        )
+      : null,
     form,
     photos,
-    el("div", { class: "actions" }, remove),
+    el("div", { class: "actions" }, supply.unread ? saveNext : null, remove),
   );
 }
