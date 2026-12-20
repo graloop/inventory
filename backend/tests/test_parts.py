@@ -38,6 +38,9 @@ def test_add_edit_delete_part(client, db):
     )  # fmt: skip
     kept = client.patch(f"/api/parts/{part['id']}", json={"needs_review": True}).json()
     assert kept["needs_review"] is True
+    # A field saved together with the box as it is shown keeps the flag.
+    both = client.patch(f"/api/parts/{part['id']}", json={"description": "Stepper", "needs_review": True}).json()
+    assert (both["description"], both["needs_review"]) == ("Stepper", True)
 
     assert client.delete(f"/api/parts/{part['id']}").status_code == 204
     assert client.delete(f"/api/parts/{part['id']}").status_code == 404

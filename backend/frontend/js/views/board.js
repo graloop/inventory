@@ -110,7 +110,20 @@ export async function render(container, { id }) {
   );
   const bag = bagPicker(bags, board.bag_id, (value) => saveBoard(async () => ({ bag_id: await value() })));
 
-  const photos = photoSection({ path: `/api/boards/${id}`, photos: board.photos, status, run: queue });
+  // The server marks the board unread when photos are added; show the reading instructions without a reload.
+  const reading = readingBox(
+    t(
+      "Look at every photo. Add one row per part you can read: marking as printed, part number, type, short description, quantity. Tick “Needs review” when unsure; never guess. Then press Save and next.",
+    ),
+  );
+  reading.classList.toggle("hidden", !board.unread);
+  const photos = photoSection({
+    path: `/api/boards/${id}`,
+    photos: board.photos,
+    status,
+    run: queue,
+    onAdded: () => reading.classList.remove("hidden"),
+  });
 
   // --- Parts ---
   const list = el("ul", { class: "parts" });
@@ -125,12 +138,12 @@ export async function render(container, { id }) {
     fields.fill(part);
     const row = { n, part, fields, item: el("li", {}) };
     rows.push(row);
-    // One field changed: send that one (the server clears "needs review" on a save by hand, and says so).
+    // One field changed: send that one, with the "needs review" box as it is shown (a save by hand
+    // clears the flag on the server unless it is sent, and a ticked box must stay ticked).
     const change = (key) =>
       queue(async () => {
         hideStatus(status);
-        const body =
-          key === "needs_review" ? { needs_review: fields.inputs[key].checked } : { [key]: fields.read()[key] };
+        const body = { [key]: fields.read()[key], needs_review: fields.inputs.needs_review.checked };
         try {
           if (["qty", "qty_used"].includes(key) && fields.inputs[key].value === "")
             throw new Error(t("Fill in a number."));
@@ -269,13 +282,7 @@ export async function render(container, { id }) {
       el("a", { class: "btn-ghost btn", href: "/?unread=1" }, t("Waiting to be read")),
     ),
     status,
-    board.unread
-      ? readingBox(
-          t(
-            "Look at every photo. Add one row per part you can read: marking as printed, part number, type, short description, quantity. Tick “Needs review” when unsure; never guess. Then press Save and next.",
-          ),
-        )
-      : null,
+    reading,
     el("section", { class: "panel" }, field(t("Board name"), name), device.element, bag.element),
     photos,
     el("section", { class: "parts-section" }, partsHeading, list),

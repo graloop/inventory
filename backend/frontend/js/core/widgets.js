@@ -214,8 +214,8 @@ export function photoList(photos, onDelete) {
 // The whole Photos panel of a board, supply or bag: its photos, the Take photo / Upload buttons
 // and what happened to each file. `path` is the owner's address (/api/bags/3): its photos are
 // read from there and sent to `path`/photos. `run` lets a screen put each server call in its own
-// queue; errors go to `status`.
-export function photoSection({ path, photos, status, run = (job) => job() }) {
+// queue; errors go to `status`. `onAdded` runs after photos were saved.
+export function photoSection({ path, photos, status, run = (job) => job(), onAdded = () => {} }) {
   const holder = el("div", {});
   const uploadResults = el("div", { "aria-live": "polite" });
   const failed = (err) => showStatus(status, err.message, true);
@@ -250,6 +250,7 @@ export function photoSection({ path, photos, status, run = (job) => job() }) {
         resultList(await api(`${path}/photos`, { method: "POST", body: filesForm(chooser.files) })),
       );
       chooser.clear();
+      onAdded();
       await reload();
     } catch (err) {
       failed(err);

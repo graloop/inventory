@@ -14,7 +14,12 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from ..config import get_settings
 
 # The only paths the public hostname may reach.
-PUBLIC_PATHS = re.compile(r"^/(mcp/?|oauth/(authorize|token|register)|\.well-known/oauth-[\w-]+(/.*)?)$")
+# The well-known tail is plain names only ("/mcp"), so no ".." can ride along: the static
+# files mount cleans a path up, and "oauth-x/../../index.html" would have served the page.
+PUBLIC_PATHS = re.compile(r"^/(mcp/?|oauth/(authorize|token|register)|\.well-known/oauth-[\w-]+(/[\w-]+(\.[\w-]+)*)*)$")
+
+# Anything that could climb out of a folder, however it is spelled; refused on the public host.
+_CLIMBING = re.compile(r"\\|%(2e|2f|5c)|(^|/)\.\.(/|$)", re.IGNORECASE)
 
 # What the home address never answers: the connector lives on the public hostname only.
 CONNECTOR_PATHS = re.compile(r"^/(mcp(/.*)?|oauth(/.*)?|\.well-known(/.*)?)$")
@@ -47,7 +52,7 @@ def is_public(scope: Scope, mcp_host: str) -> bool:
 def allowed(scope: Scope, mcp_host: str) -> bool:
     path = scope.get("path", "")
     if is_public(scope, mcp_host):
-        return bool(PUBLIC_PATHS.match(path))
+        return bool(PUBLIC_PATHS.match(path)) and not _CLIMBING.search(path)
     return not CONNECTOR_PATHS.match(path)
 
 

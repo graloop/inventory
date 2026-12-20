@@ -38,7 +38,7 @@ class Settings(BaseSettings):
         """Forgiving about form: "https://Inventory-MCP.graloop.com/" becomes
         "inventory-mcp.graloop.com", the way it's compared with a request's Host."""
         value = value.strip().lower().removeprefix("https://").removeprefix("http://")
-        return value.split("/")[0].split(":")[0]
+        return value.split("/")[0].split(":")[0].rstrip(".")  # "example.com." is the same name
 
     def mcp_problem(self) -> str | None:
         """Why the connector can't be turned on, or None when it can (or is off)."""

@@ -19,8 +19,9 @@ from ..schemas import FileResult
 router = APIRouter(prefix="/api", tags=["photos"])
 
 SMALL_SIDE = 480  # px, the longest side of ?size=small
-# A photo's content never changes under its id, so the browser may keep it for good.
-IMMUTABLE = {"Cache-Control": "private, max-age=31536000, immutable"}
+# The browser asks again each time; FileResponse's ETag makes that a cheap 304. Not cached "for good":
+# restoring an older backup can hand an old id to a new photo.
+REVALIDATE = {"Cache-Control": "private, no-cache"}
 
 
 def _add_file(db: Session, upload: UploadFile, owner: dict) -> FileResult:
@@ -93,9 +94,9 @@ def get_photo(photo_id: int, size: Literal["small"] | None = None, db: Session =
     try:
         if size == "small" or extension == ".heic":  # browsers can't show HEIC
             path = storage.jpeg_copy_path(photo.file_name, SMALL_SIDE if size else None)
-            return FileResponse(path, media_type="image/jpeg", headers=IMMUTABLE)
+            return FileResponse(path, media_type="image/jpeg", headers=REVALIDATE)
         return FileResponse(
-            storage.file_path(photo.file_name), media_type=storage.MEDIA_TYPES[extension], headers=IMMUTABLE
+            storage.file_path(photo.file_name), media_type=storage.MEDIA_TYPES[extension], headers=REVALIDATE
         )
     except FileNotFoundError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Photo not found.") from None

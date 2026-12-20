@@ -49,10 +49,10 @@ def test_other_photos_are_served_as_they_were_saved(client):
     assert client.get("/api/photos/99").status_code == 404
 
 
-CACHE = "private, max-age=31536000, immutable"
+CACHE = "private, no-cache"
 
 
-def test_every_photo_answer_can_be_cached_for_good(client):
+def test_every_photo_answer_is_checked_again_each_time(client):
     for name in ("fake-board.jpg", "fake-board.heic"):
         photo_id = _board_photo(client, name)
         for query in ("", "?size=small"):
@@ -125,7 +125,7 @@ def test_deleting_a_photo_keeps_its_parts(client, db):
 
 
 def test_a_deleted_photos_id_is_never_given_again(client):
-    # Browsers keep a photo for good under its id, so the id must never show another picture.
+    # One id, one picture: a reused id would show a new photo as an old one.
     first = _board_photo(client, "fake-board.jpg")
     client.delete(f"/api/photos/{first}")
     second = _board_photo(client, "fake-board.png")

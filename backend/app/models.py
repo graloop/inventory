@@ -101,7 +101,8 @@ class Photo(Base):
     """One of three owners: a board, a supply or a bag (the bag's own photo)."""
 
     __tablename__ = "photos"
-    __table_args__ = {"sqlite_autoincrement": True}  # an id is never reused: browsers keep a photo for good under it
+    # An id isn't reused while the database lives (a restored backup can still wind it back, so photos aren't cached for good).
+    __table_args__ = {"sqlite_autoincrement": True}
 
     id: Mapped[int] = mapped_column(primary_key=True)
     board_id: Mapped[int | None] = mapped_column(ForeignKey("boards.id", ondelete="CASCADE"), index=True)

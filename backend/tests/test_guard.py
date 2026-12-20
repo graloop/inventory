@@ -82,10 +82,33 @@ def test_public_host_lets_the_connector_paths_through(client, public_host):
         "/oauth/register",
         "/.well-known/oauth-authorization-server",
         "/.well-known/oauth-protected-resource/mcp",
+        "/.well-known/oauth-protected-resource/v1.0/mcp",
     ]:
         assert allowed({"path": path, "headers": [(b"host", PUBLIC.encode())]}, PUBLIC), path
     for path in ["/mcpx", "/oauth/other", "/.well-known/security.txt", "/mcp/../api/boards"]:
         assert not allowed({"path": path, "headers": [(b"host", PUBLIC.encode())]}, PUBLIC), path
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/.well-known/oauth-x/../../index.html",
+        "/.well-known/oauth-x/..%2f..%2findex.html",
+        "/.well-known/oauth-x/%2e%2e/%2E%2e/index.html",
+        "/.well-known/oauth-x/..\\..\\index.html",
+        "/.well-known/oauth-x/..",
+        "/.well-known/oauth-x//index.html",
+        "/mcp/../api/boards",
+    ],
+)
+def test_public_host_refuses_climbing_paths(client, public_host, path):
+    from app.mcp.guard import allowed
+
+    assert not allowed({"path": path, "headers": [(b"host", PUBLIC.encode())]}, PUBLIC)
+    # And the real thing, sent exactly as written (no cleaning up by the client).
+    request = client.build_request("GET", "/", headers=on(public_host))
+    request.url = request.url.copy_with(raw_path=path.encode())
+    assert client.send(request).status_code == 404
 
 
 @pytest.mark.parametrize("path", ["/", "/board/1", "/api/boards", "/api/health"])
@@ -110,6 +133,8 @@ def test_without_mcp_host_everything_is_home(client, settings_changed):
 def test_settings_tidy_the_hostname():
     assert Settings(mcp_host=" https://Inventory-MCP.Example/mcp ").mcp_host == PUBLIC
     assert Settings(mcp_host="inventory-mcp.example:443").mcp_host == PUBLIC
+    assert Settings(mcp_host="Inventory-MCP.Example.").mcp_host == PUBLIC  # a trailing dot, as on the request side
+    assert Settings(mcp_host="https://inventory-mcp.example.:443/").mcp_host == PUBLIC
 
 
 def test_settings_say_what_is_missing():
