@@ -122,3 +122,11 @@ def test_deleting_a_photo_keeps_its_parts(client, db):
     part = db.query(models.Part).one()
     assert (part.designator, part.photo_id) == ("U3", None)
     assert client.delete(f"/api/photos/{photo_id}").status_code == 404
+
+
+def test_a_deleted_photos_id_is_never_given_again(client):
+    # Browsers keep a photo for good under its id, so the id must never show another picture.
+    first = _board_photo(client, "fake-board.jpg")
+    client.delete(f"/api/photos/{first}")
+    second = _board_photo(client, "fake-board.png")
+    assert second != first
