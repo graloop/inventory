@@ -78,8 +78,9 @@ run `docker`).
    `-v /mnt/backups/inventory:/backup:ro` before the image name and give `/backup/inventory-2026-12-19.tar.gz`
    as the file.
 4. Read what it printed. It says one line per step, then **`Restored from ...`**: done. Anything
-   else is an error message, and then nothing was changed: fix what it says (a wrong name, a
-   damaged file) or try another backup.
+   else is an error message. Almost always it ends with "Nothing was changed": fix what it says
+   (a wrong name, a damaged file) or try another backup. In the rare case it doesn't say that,
+   it names where your data is (a before-restore backup or a kept folder): restore that one.
 5. In Portainer: **Start this stack**. Open the page: the boards and photos are as they were that
    day. Look at a few boards and open a photo.
 6. **To undo**, stop the stack and run the same command with the file the restore named in its
