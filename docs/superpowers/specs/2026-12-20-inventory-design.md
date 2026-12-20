@@ -192,7 +192,7 @@ Same habits as Agenda's `server.py`: compact text for Claude, one readable sente
 3. **Connector**: copy Agenda's `mcp/` and its tests, the read-only tools above, tried locally.
 4. **Home server**: Dockerfile, compose, CI, Portainer stack, phone home screen, the Cloudflare
    tunnel for the connector only, adding it in claude.ai.
-5. **Keeping it safe**: backup of `/data`, Tailscale for the page away from home.
+5. **Keeping it safe**: backup of `/data`, the WireGuard tunnel for the page away from home (the user already has one).
 
 Building may use up to 5 subagents at once (asked for), e.g. back end, front end and tests in parallel
 within a stage.

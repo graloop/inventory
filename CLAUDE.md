@@ -17,7 +17,7 @@ Judge every decision by this:
   drawer) it's in, so a search answers "lots of M3 x 5 inserts, in bag B7".
 
 It runs on my home server as a Portainer stack and is only reachable on my home network
-(also through Tailscale). The page and `/api/*` are never exposed to the internet. The one
+(away from home, through my WireGuard tunnel). The page and `/api/*` are never exposed to the internet. The one
 exception is Claude's connector: a separate public hostname that reaches only `/mcp` and its
 OAuth login, behind one password.
 
@@ -89,7 +89,7 @@ the public hostname. It never protects the page, which stays home-network only.
   `.DS_Store`, `node_modules/`, `.ruff_cache/`, `.pytest_cache/`, `.superpowers/`. Commit after
   each working stage (I will tell you when to push).
 - Private data, home network only, with one exception (below). Never forward port 8040 on the
-  router. Away from home, the page goes through Tailscale only (stage 5). `ENABLE_API_DOCS`
+  router. Away from home, the page goes through my WireGuard tunnel only (stage 5). `ENABLE_API_DOCS`
   defaults to false.
 - The exception: one public hostname, `MCP_HOST` (`inventory-mcp.graloop.com`), through a
   Cloudflare tunnel. On it the app answers only `/mcp`, `/oauth/authorize`, `/oauth/token`,
@@ -229,7 +229,7 @@ Do one stage at a time, then stop and show me it working.
 4. **Home server**: Dockerfile, compose, CI, Portainer stack, phone home screen (with the camera
    checked from the home-screen app), the Cloudflare tunnel for the connector only, adding it in
    claude.ai.
-5. **Keeping it safe**: a backup of `/data`, and Tailscale for the page away from home.
+5. **Keeping it safe**: a backup of `/data`, and the WireGuard tunnel for the page away from home.
 
 ## Not now (maybe later)
 - Datasheets, prices, buying links, stock alerts, BOMs or project tracking.
