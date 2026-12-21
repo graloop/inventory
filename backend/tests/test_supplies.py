@@ -88,3 +88,14 @@ def test_a_supply_is_counted_or_by_amount_never_both(client):
     assert both.json()["detail"] == "Give a count or an amount, not both."
     assert client.post("/api/supplies", json={"spec": "x", "qty": 1, "amount": "few"}).status_code == 422
     assert client.get(f"/api/supplies/{sid}").json()["qty"] == 7  # nothing half-saved
+
+
+def test_a_read_supply_keeps_its_spec(client):
+    supply = client.post("/api/supplies", json={"kind": "screw", "spec": "M3 x 8", "amount": "lots"}).json()["id"]
+    refused = client.patch(f"/api/supplies/{supply}", json={"spec": "  "})
+    assert (refused.status_code, refused.json()["detail"]) == (422, "A supply needs a spec.")
+    assert client.get(f"/api/supplies/{supply}").json()["unread"] is False
+
+
+def test_an_absurd_count_is_refused_not_a_crash(client):
+    assert client.post("/api/supplies", json={"kind": "screw", "spec": "M3", "qty": 10**30}).status_code == 422

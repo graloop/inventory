@@ -41,13 +41,15 @@ function partFields() {
     field(t("Used"), inputs.qty_used),
     checkField(t("Needs review"), inputs.needs_review),
   );
+  // One box from a saved part; "needs review" also colours the whole group.
+  function fillOne(name, part) {
+    if (name === "needs_review") {
+      inputs.needs_review.checked = part.needs_review;
+      element.classList.toggle("review", part.needs_review);
+    } else inputs[name].value = part[name] === null || part[name] === undefined ? "" : String(part[name]);
+  }
   function fill(part = { kind: "other", qty: 1, qty_used: 0, needs_review: false }) {
-    for (const name of Object.keys(TEXT_FIELDS)) inputs[name].value = part[name] ?? "";
-    inputs.kind.value = part.kind;
-    inputs.qty.value = String(part.qty);
-    inputs.qty_used.value = String(part.qty_used);
-    inputs.needs_review.checked = part.needs_review;
-    element.classList.toggle("review", part.needs_review);
+    for (const name of Object.keys(inputs)) fillOne(name, part);
   }
   // What the server takes for a whole part.
   function read() {
@@ -58,7 +60,7 @@ function partFields() {
     return body;
   }
   fill();
-  return { inputs, element, fill, read };
+  return { inputs, element, fill, fillOne, read };
 }
 
 export async function render(container, { id }) {
@@ -86,29 +88,49 @@ export async function render(container, { id }) {
   // --- Name, device, bag ---
   const name = el("input", { type: "text", maxlength: "100" });
   name.value = board.name;
-  // `build` makes the changes to send (it may create a new device or bag first).
-  const saveBoard = (build) =>
+  // What the server last saved, so Save and next sends only what differs.
+  const savedBoard = { name: board.name, device_id: board.device_id, bag_id: board.bag_id };
+  const remember = (saved) => {
+    Object.assign(savedBoard, { name: saved.name, device_id: saved.device_id, bag_id: saved.bag_id });
+    heading.textContent = saved.name;
+  };
+  const nameBody = () => {
+    if (!name.value.trim()) throw new Error(t("A board needs a name."));
+    return { name: name.value };
+  };
+  // One box changed: `build` makes what to send (it may create a new device or bag first). Only
+  // the name box is put back on a refusal: the device or bag shouldn't undo a name being typed.
+  const saveBoard = (build, isName = false) =>
     queue(async () => {
       hideStatus(status);
       try {
         const saved = await api(`/api/boards/${id}`, json("PATCH", await build()));
-        heading.textContent = name.value = saved.name;
+        remember(saved);
+        if (isName) name.value = saved.name;
         showStatus(status, t("Saved"));
       } catch (err) {
-        name.value = heading.textContent;
+        if (isName) name.value = savedBoard.name;
         failed(err);
       }
     });
-  name.addEventListener("change", () =>
-    saveBoard(async () => {
-      if (!name.value.trim()) throw new Error(t("A board needs a name."));
-      return { name: name.value };
-    }),
-  );
+  name.addEventListener("change", () => saveBoard(async () => nameBody(), true));
   const device = devicePicker(devices, board.device_id, (value) =>
     saveBoard(async () => ({ device_id: await value() })),
   );
   const bag = bagPicker(bags, board.bag_id, (value) => saveBoard(async () => ({ bag_id: await value() })));
+
+  // Runs in the queue, for Save and next: reads the name, device and bag boxes as they are now (the
+  // Claude extension may fill them without a change event) and saves what differs.
+  async function saveBoardBoxes() {
+    try {
+      const body = { ...nameBody(), device_id: await device.value(), bag_id: await bag.value() };
+      if (Object.keys(body).every((key) => body[key] === savedBoard[key])) return;
+      remember(await api(`/api/boards/${id}`, json("PATCH", body)));
+      name.value = savedBoard.name;
+    } catch (err) {
+      throw new Error(`${t("Board")}: ${err.message}`); // the board stays unread, and the page says why
+    }
+  }
 
   // The server marks the board unread when photos are added; show the reading instructions without a reload.
   const reading = readingBox(
@@ -152,7 +174,9 @@ export async function render(container, { id }) {
         } catch (err) {
           failed(err);
         }
-        fields.fill(row.part);
+        // Only this box and "needs review": another box of the row may be waiting for its own save.
+        fields.fillOne(key, row.part);
+        fields.fillOne("needs_review", row.part);
       });
     for (const [key, input] of Object.entries(fields.inputs)) input.addEventListener("change", () => change(key));
     const remove = el("button", { type: "button", class: "btn-ghost", "aria-label": t("Delete part {n}", { n }) });
@@ -206,7 +230,7 @@ export async function render(container, { id }) {
   });
 
   // Runs in the queue. Reads every box as it is now and saves what differs from the last save, then the
-  // Add part form if it has a marking or a part number. The whole part goes, so "needs review" stays as shown.
+  // Add part form if anything is typed in it. The whole part goes, so "needs review" stays as shown.
   async function saveEveryPart() {
     const differs = (row, body) => Object.keys(body).some((key) => (row.part[key] ?? "") !== body[key]);
     let failure = null;
@@ -229,7 +253,8 @@ export async function render(container, { id }) {
         fail(t("Part {n}", { n: row.n }), err);
       }
     }
-    if (newPart.inputs.marking.value.trim() || newPart.inputs.part_number.value.trim()) {
+    // Anything typed in its text boxes is a part to add, even only a description.
+    if (Object.keys(TEXT_FIELDS).some((key) => newPart.inputs[key].value.trim())) {
       try {
         needNumbers(newPart); // same refusal as a row: an empty box would be saved as 1 or 0
         await createPart(newPart.read());
@@ -247,6 +272,7 @@ export async function render(container, { id }) {
     queue(async () => {
       hideStatus(status);
       try {
+        await saveBoardBoxes();
         await saveEveryPart();
         const { next_id } = await api(`/api/boards/${id}/read`, { method: "POST" });
         // No board left: the supplies waiting to be read come next, like a supply's Save and next.

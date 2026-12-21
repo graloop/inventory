@@ -15,3 +15,5 @@ photos/
 # Superpowers working notes, never committed.
 .superpowers/
 backups/
+# Backups hold every photo: never in the public repository.
+*.tar.gz

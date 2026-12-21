@@ -67,7 +67,10 @@ def search(db: Session, q: str, include_used: bool = False) -> list[Hit]:
         if (used_up and not include_used) or not part_matches(q, part):
             continue
         title = part.description or part.part_number or part.marking or part.kind
-        others = dict.fromkeys(x for x in (part.part_number, part.marking, part.designator, part.kind) if x)
+        # "·" separates them: one inside a marking becomes "-", so it can't split into a fake field.
+        others = dict.fromkeys(
+            x.replace("·", "-") for x in (part.part_number, part.marking, part.designator, part.kind) if x
+        )
         board = part.board
         found.append((used_up, fold(title), Hit(
             "part", part.id, title, " · ".join(x for x in others if x != title),

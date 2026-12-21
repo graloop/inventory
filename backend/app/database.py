@@ -25,7 +25,8 @@ class Base(DeclarativeBase):
 def fold(value: str | None) -> str:
     """Lowercase, no accents: searching "epicerie" finds "Épicerie" and the other way around."""
     decomposed = unicodedata.normalize("NFKD", value or "")
-    return "".join(c for c in decomposed if not unicodedata.combining(c)).casefold()
+    # "μ" is what µ (micro) becomes; people type "u", so "10uf" finds "10 µF".
+    return "".join(c for c in decomposed if not unicodedata.combining(c)).casefold().replace("μ", "u")
 
 
 @event.listens_for(engine, "connect")

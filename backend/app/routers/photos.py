@@ -3,6 +3,7 @@
 # directly: only this API hands them out.
 
 import hashlib
+import os
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
@@ -95,9 +96,10 @@ def get_photo(photo_id: int, size: Literal["small"] | None = None, db: Session =
         if size == "small" or extension == ".heic":  # browsers can't show HEIC
             path = storage.jpeg_copy_path(photo.file_name, SMALL_SIDE if size else None)
             return FileResponse(path, media_type="image/jpeg", headers=REVALIDATE)
-        return FileResponse(
-            storage.file_path(photo.file_name), media_type=storage.MEDIA_TYPES[extension], headers=REVALIDATE
-        )
+        path = storage.file_path(photo.file_name)
+        if not os.path.exists(path):  # FileResponse would only find out while sending: a 500
+            raise FileNotFoundError(path)
+        return FileResponse(path, media_type=storage.MEDIA_TYPES[extension], headers=REVALIDATE)
     except FileNotFoundError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Photo not found.") from None
 

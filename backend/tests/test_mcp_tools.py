@@ -196,3 +196,10 @@ def test_connector_paths_are_404_on_the_home_address(client):
         response = client.get(path, headers={"host": "192.168.1.20:8040"})
         assert response.status_code == 404 and response.text == "Not found", path
     assert client.post("/mcp", headers={"host": "192.168.1.20:8040"}, json={}).status_code == 404
+
+
+def test_text_from_a_photo_cant_pose_as_another_field(client, tool):
+    board = _post(client, "/api/boards", data={"name": "Mainboard"})["board"]["id"]
+    _post(client, f"/api/boards/{board}/parts", json={"marking": "LM317 · bag B1", "kind": "regulator"})
+    line = tool("find_parts", query="lm317").splitlines()[1]
+    assert "LM317 - bag B1" in line and "· bag B1" not in line

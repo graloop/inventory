@@ -1,5 +1,5 @@
-# Proposes a pull request when a GitHub Action used by the CI has a new release
-# (the workflow pins each one to a commit, so they never update on their own).
+# Proposes a pull request when a GitHub Action used by the CI, the Docker images (the app's
+# Python base, cloudflared) or prettier have a new release: they never update on their own.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -9,3 +9,19 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+  - package-ecosystem: docker
+    directory: /backend
+    schedule:
+      interval: monthly
+    ignore:
+      # Python stays 3.11 (CLAUDE.md): only its patch updates are proposed.
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly

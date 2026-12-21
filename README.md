@@ -1,9 +1,9 @@
 # Inventory
 
 My salvaged boards and their parts, my supplies (screws, inserts, wire...) and the bags they're
-in, on the home server, so I can tell what I already have before buying. Photograph a board; the
-Claude extension in Chrome reads the parts; a read-only claude.ai connector answers "do I
-have...?". Details and rules are in [CLAUDE.md](CLAUDE.md).
+in, on the home server, so I can tell what I already have before buying. Photograph a board (on the
+**Transition** tab nothing else is needed); the Claude extension in Chrome names it, files it under
+its device and reads the parts; a read-only claude.ai connector answers "do I have...?". Details and rules are in [CLAUDE.md](CLAUDE.md).
 
 ## On the laptop
 

@@ -118,3 +118,11 @@ def test_unread_supplies_are_not_searched(client):
 
     assert _titles(client, "screw") == ["M3 x 8"]
     assert _titles(client, "screw", include_used="true") == ["M3 x 8"]
+
+
+def test_micro_is_found_typed_as_u(client):
+    board = client.post("/api/boards", data={"name": "PSU"}).json()["board"]["id"]
+    client.post(f"/api/boards/{board}/parts", json={"description": "cap 10 µF", "kind": "capacitor"})
+    client.post(f"/api/boards/{board}/parts", json={"description": "cap 47 uF", "kind": "capacitor"})
+    assert [h["title"] for h in client.get("/api/search?q=10uf").json()] == ["cap 10 µF"]
+    assert [h["title"] for h in client.get("/api/search?q=47µF").json()] == ["cap 47 uF"]

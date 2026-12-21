@@ -33,6 +33,12 @@ fi
 case "$KEEP" in
   '' | *[!0-9]* | 0) echo "KEEP must be a number of 1 or more (got '$KEEP')." >&2; exit 1 ;;
 esac
+# Not made here: a NAS or disk that isn't mounted would leave an empty folder on the server's own
+# disk, and the backups would quietly fill it.
+if [ ! -d "$DEST" ]; then
+  echo "The backup folder '$DEST' doesn't exist. Is the disk or NAS mounted? (Make it once with mkdir.)" >&2
+  exit 1
+fi
 if ! docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null | grep -q true; then
   echo "The container '$CONTAINER' isn't running: start the stack in Portainer first." >&2
   exit 1
@@ -48,7 +54,6 @@ echo "Backed up to $ARCHIVE"
 
 # Copy only that one out of the volume, then keep the newest KEEP dated archives in the folder.
 # Names you made by hand (inventory-before-upgrade.tar.gz) never match, so they are never deleted.
-mkdir -p "$DEST"
 docker cp "$CONTAINER:$ARCHIVE" "$DEST/"
 # Lists all but the newest KEEP (awk, because `head -n -N` isn't on every system).
 ls -1 "$DEST"/inventory-????-??-??.tar.gz | sort | awk -v keep="$KEEP" '{ f[NR] = $0 } END { for (i = 1; i <= NR - keep; i++) print f[i] }' \

@@ -10,7 +10,7 @@ services:
   inventory:
     # Built by GitHub Actions (.github/workflows/ci.yml) on every push to main
     # and published to GitHub's registry, so Portainer only has to pull it.
-    # Tags: latest, the VERSION number (e.g. 1) and sha-<short commit>; set
+    # Tags: latest, the VERSION number (e.g. 0.1.0) and sha-<short commit>; set
     # TAG in the stack to go back to an earlier version.
     image: ghcr.io/graloop/inventory:${TAG:-latest}
     # A fixed name, so a backup script can find it with `docker exec inventory`.
@@ -43,7 +43,7 @@ services:
   # public hostname (MCP_HOST), path ^/(mcp|oauth|\.well-known), service
   # http://inventory:8000. Never a hostname for the page (docs/server.md).
   cloudflared:
-    image: cloudflare/cloudflared:2026.10.3
+    image: cloudflare/cloudflared:2026.12.2
     profiles: ["tunnel"]
     restart: unless-stopped
     depends_on:

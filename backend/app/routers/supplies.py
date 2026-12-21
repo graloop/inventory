@@ -72,6 +72,9 @@ def update_supply(supply_id: int, body: SupplyUpdate, db: Session = Depends(get_
     for field in ("kind", "needs_review"):
         if changes.get(field, 0) is None:
             del changes[field]
+    if "spec" in changes and changes["spec"] is None and supply.spec:
+        # An empty spec would make it "unread" again: gone from the search and the connector.
+        raise HTTPException(422, "A supply needs a spec.")
     _count_or_amount(changes)
     after = {f: changes.get(f, getattr(supply, f)) for f in ("spec", "qty", "amount", "bag_id")}
     _check(db, **after)

@@ -130,3 +130,11 @@ def test_a_deleted_photos_id_is_never_given_again(client):
     client.delete(f"/api/photos/{first}")
     second = _board_photo(client, "fake-board.png")
     assert second != first
+
+
+def test_a_photo_whose_file_is_gone_is_not_found(client):
+    # e.g. a database restored without its photos folder
+    photo_id = client.post("/api/boards", data={"name": "B"}, files=[photo()]).json()["board"]["photos"][0]["id"]
+    with SessionLocal() as db:
+        os.remove(storage.file_path(db.get(models.Photo, photo_id).file_name))
+    assert client.get(f"/api/photos/{photo_id}").status_code == 404

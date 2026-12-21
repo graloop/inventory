@@ -21,7 +21,9 @@ photos `/data/photos/`. [scripts/backup.sh](../scripts/backup.sh) makes a copy o
 
 1. Get the script onto the server, e.g. `git clone https://github.com/graloop/inventory.git ~/inventory`
    (later, `git -C ~/inventory pull` updates it).
-2. Pick a backup folder, ideally on another disk or a NAS share: e.g. `/mnt/backups/inventory`.
+2. Pick a backup folder, ideally on another disk or a NAS share, and make it once:
+   `mkdir -p /mnt/backups/inventory`. The script never makes it itself: if the disk isn't mounted
+   one night, it stops with a message instead of filling the server's own disk.
 3. Try it by hand (`sudo` if your user can't run `docker`):
 
    ```sh
@@ -40,7 +42,9 @@ photos `/data/photos/`. [scripts/backup.sh](../scripts/backup.sh) makes a copy o
    That's every day at 3:15. Check `inventory-backup.log` the next day.
 
 Disk use: each archive holds every photo, so the backup folder takes about 14 times the size of your
-photos, and the volume 2 times more. Pass a smaller KEEP if space gets tight.
+photos, and the volume 2 times more (3 for a moment while the next one is written). A restore needs
+room for about 3 more copies, and its `inventory-before-restore-*` archives are never deleted for
+you. Pass a smaller KEEP if space gets tight.
 
 A backup that only lives on the same disk dies with the disk: copy the folder somewhere else
 from time to time (a USB drive, another computer, a cloud drive).

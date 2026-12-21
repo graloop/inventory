@@ -195,6 +195,7 @@ export const FR = {
     "Aucune photo n'a été ajoutée : elles étaient déjà enregistrées, ou ne sont pas des images.",
   "Supply not found.": "Fourniture introuvable.",
   "A supply needs a count or an amount.": "Une fourniture a besoin d'un nombre ou d'une quantité.",
+  "A supply needs a spec.": "Une fourniture a besoin d'une description.",
   "Give a count or an amount, not both.": "Donnez un nombre ou une quantité, pas les deux.",
   "This label is already used by another bag.": "Ce libellé est déjà utilisé par un autre sac.",
 };

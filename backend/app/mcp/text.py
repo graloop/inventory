@@ -9,8 +9,9 @@ from ..searching import Hit
 
 
 def one_line(value: object) -> str:
-    """Whatever was read off a board, squeezed onto one line, so a newline in it can't pose as a new answer line."""
-    return " ".join(str(value).split())
+    """Whatever was read off a board, squeezed onto one line, so a newline in it can't pose as a new answer line,
+    and with no "·", so it can't pose as another field ("bag B1")."""
+    return " ".join(str(value).replace("·", "-").split())
 
 
 def joined(*fields: object) -> str:
@@ -37,7 +38,7 @@ def hit_line(hit: Hit) -> str:
     return joined(
         f"{hit.type} #{hit.id}",
         hit.title,
-        hit.detail,
+        *hit.detail.split(" · "),  # already "·"-separated pieces (searching.py), each one kept a field
         f"available {hit.available}" if hit.available else "",
         f"bag {hit.bag_label}" if hit.bag_label else "no bag",
         f"board {board_name(hit.board_name, hit.device_name)}" if hit.board_name else "",

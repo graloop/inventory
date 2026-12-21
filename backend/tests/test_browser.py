@@ -13,6 +13,7 @@ import uvicorn
 sync_api = pytest.importorskip("playwright.sync_api")
 
 from app.main import app  # noqa: E402
+from tests.test_boards import photo  # noqa: E402
 
 
 @pytest.fixture
@@ -68,3 +69,53 @@ def test_after_the_last_board_save_and_next_opens_a_supply_waiting_to_be_read(cl
     page.goto(f"/board/{board}")
     page.get_by_role("button", name="Save and next").click()
     page.wait_for_url(f"**/supply/{supply}")
+
+
+def test_save_and_next_saves_the_name_device_and_bag_boxes_too(client, page):
+    # A Transition board: Claude in Chrome names it and picks its device, maybe without change events.
+    board = client.post("/api/boards", files=[photo()]).json()["board"]["id"]
+    device = client.post("/api/devices", json={"name": "Ender 3"}).json()["id"]
+    page.goto(f"/board/{board}")
+    page.get_by_label("Board name").evaluate("(box) => { box.value = 'Mainboard'; }")
+    page.locator("label.field:has(> span:text-is('Device')) select").evaluate(
+        "(menu, id) => { menu.value = String(id); }", device
+    )
+    page.get_by_role("button", name="Save and next").click()
+    page.wait_for_url("**/?unread=1")
+    saved = client.get(f"/api/boards/{board}").json()
+    assert (saved["name"], saved["device_id"], saved["unread"]) == ("Mainboard", device, False)
+
+
+def test_choosing_a_device_keeps_a_name_being_typed(client, page):
+    board = client.post("/api/boards", data={"name": "Old"}).json()["board"]["id"]
+    device = client.post("/api/devices", json={"name": "Ender 3"}).json()["id"]
+    page.goto(f"/board/{board}")
+    page.get_by_label("Board name").evaluate("(box) => { box.value = 'New'; }")
+    page.locator("label.field:has(> span:text-is('Device')) select").select_option(str(device))
+    page.get_by_text("Saved").wait_for()
+    assert page.get_by_label("Board name").input_value() == "New"
+
+
+def test_a_new_part_with_only_a_description_is_added(client, page):
+    board = client.post("/api/boards", data={"name": "PSU"}).json()["board"]["id"]
+    page.goto(f"/board/{board}")
+    page.locator("form", has=page.get_by_role("heading", name="Add part")).get_by_label("Description").fill("big cap")
+    page.get_by_role("button", name="Save and next").click()
+    page.wait_for_url("**/?unread=1")
+    assert [p["description"] for p in client.get(f"/api/boards/{board}").json()["parts"]] == ["big cap"]
+
+
+def test_two_quick_edits_in_one_part_row_are_both_saved(client, page):
+    board = client.post("/api/boards", data={"name": "PSU"}).json()["board"]["id"]
+    part = client.post(f"/api/boards/{board}/parts", json={"marking": "old"}).json()["id"]
+    page.goto(f"/board/{board}")
+    row = page.locator("fieldset", has_text="Part 1")
+    row.get_by_label("Marking").fill("A4988")
+    row.get_by_label("Part number").fill("A4988SETTR")  # leaving Marking sends its save
+    row.get_by_label("Description").focus()  # leaving Part number sends the second
+    page.wait_for_function(
+        "async (id) => (await (await fetch(`/api/parts?q=a4988settr`)).json()).length === 1", arg=part
+    )
+    saved = client.get(f"/api/boards/{board}").json()["parts"][0]
+    assert (saved["marking"], saved["part_number"]) == ("A4988", "A4988SETTR")
+    assert row.get_by_label("Part number").input_value() == "A4988SETTR"

@@ -19,7 +19,7 @@ stack and is only reachable on the home network.
 1. You push to `main` on GitHub.
 2. GitHub Actions (`.github/workflows/ci.yml`) runs the tests, builds the Docker image, tries it
    (also on every other branch, but only `main` publishes), and publishes it as
-   `ghcr.io/graloop/inventory` with three tags: `latest`, the version number (e.g. `1`) and
+   `ghcr.io/graloop/inventory` with three tags: `latest`, the version number (e.g. `0.1.0`) and
    `sha-<short commit>`.
 3. Portainer pulls that image and runs it with `docker-compose.yml`. Your boards and photos live in
    the `inventory_data` Docker volume (`/data/inventory.db` and `/data/photos/` inside the
@@ -51,8 +51,12 @@ stack and is only reachable on the home network.
 4. **Environment variables** (all optional for now):
    - `TZ` = `America/Toronto` (the default).
    - `APP_URL` = `http://<server-ip>:8040`, the page's home address (step 3 below). Claude's
-     connector uses it to give you a link to each board. Empty: no links.
-   - `TAG` = `latest` (the default). Put a version number (`1`) or `sha-abc1234` to run an
+     connector uses it to give you a link to each board. Empty: no links. If you open the page by
+     a name with a dot in it (like `inventory.graloop.com` through your home reverse proxy), put
+     that name here (`https://inventory.graloop.com`): the app only answers home names (IP numbers,
+     one-word names like `homeserver`, names ending in `.local` or `.lan`) and this one, so a web
+     page from elsewhere can't reach it by pointing its own name at your server.
+   - `TAG` = `latest` (the default). Put a version number (`0.1.0`) or `sha-abc1234` to run an
      older version.
 5. **Deploy the stack**. In **Containers**, `inventory` should show **running**, then **healthy**
    after about 30 seconds (the image checks `/api/health` by itself).
@@ -90,7 +94,9 @@ behave differently). Use a fake board or any object, nothing private:
 3. Press save. The board shows in the **Boards** list with its photo, marked unread.
 4. Do it again with **Upload** and pick a photo from the photo library. A photo from the iPhone
    library (HEIC) must show too.
-5. Open the board and delete it (two clicks) so no test board stays in your inventory.
+5. Open **Transition**, press **Take photo**, take one, and press **Save photos**: a board "#N"
+   shows in the list below with its photo.
+6. Open the test boards and delete them (two clicks) so none stays in your inventory.
 
 If **Take photo** does nothing or the photo doesn't save, write down which of the two (camera,
 upload) and what the screen said, and fix that before going on.
@@ -171,6 +177,8 @@ Every tool of this connector only reads, so there is nothing to set to "Needs ap
 
 ## If something doesn't work
 
+- **The page only says "Not found"**: you opened it by a name the app doesn't know as a home name.
+  Put that name in `APP_URL` (step 2) and redeploy, or use the IP address.
 - **The page doesn't open**: is the container running in Portainer? Are you on the home Wi-Fi
   (not mobile data)? Did you type `:8040`?
 - **Portainer says "pull access denied" or "unauthorized"**: the package is still private

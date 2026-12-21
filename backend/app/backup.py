@@ -5,7 +5,7 @@
 # while the app is running: copying inventory.db with cp mid-write could give a
 # broken file. The copy and the photos/ folder go into ONE archive,
 # /data/backups/inventory-YYYY-MM-DD.tar.gz, so a restore is a single unpack.
-# Only the newest KEEP archives are kept (14 by default).
+# Only the newest KEEP archives are kept in the volume (2 by default: each holds every photo).
 #
 # `python -m app.backup restore FILE` puts an archive back (docs/safety.md). It is code and
 # not a few shell lines so that it can be tested and can't half-work: the archive is unpacked
@@ -42,12 +42,14 @@ def _write_archive(data_dir: str, final: str) -> None:
             # Read-only: never makes an empty database.
             source = sqlite3.connect(f"{pathlib.Path(db).resolve().as_uri()}?mode=ro", uri=True)
             target = sqlite3.connect(copy)
-            with target:
-                source.backup(target)
-            source.close()
-            # Check the copy opens and reads before trusting it.
-            verdict = target.execute("PRAGMA integrity_check").fetchone()[0]
-            target.close()
+            try:
+                with target:
+                    source.backup(target)
+                # Check the copy opens and reads before trusting it.
+                verdict = target.execute("PRAGMA integrity_check").fetchone()[0]
+            finally:  # closed even when it fails, so nothing holds the files open
+                source.close()
+                target.close()
             if verdict != "ok":
                 raise SystemExit(f"The backup failed its check ({verdict}); the old backups are untouched.")
 
@@ -83,7 +85,7 @@ def _write_raw_archive(data_dir: str, final: str) -> None:
             os.remove(partial)
 
 
-def make_backup(data_dir: str, keep: int = 14, today: datetime.date | None = None) -> str:
+def make_backup(data_dir: str, keep: int = 2, today: datetime.date | None = None) -> str:
     """Writes today's archive (a second run the same day replaces it), drops the oldest
     ones beyond `keep`, and returns the archive's path."""
     if not os.path.isfile(os.path.join(data_dir, "inventory.db")):
@@ -149,8 +151,10 @@ def restore(data_dir: str, file: str, say=print, now: datetime.datetime | None =
                     "The archive has no inventory.db, so it isn't an Inventory backup. Nothing was changed."
                 )
             check = sqlite3.connect(f"{pathlib.Path(db).as_uri()}?mode=ro", uri=True)
-            verdict = check.execute("PRAGMA integrity_check").fetchone()[0]
-            check.close()
+            try:
+                verdict = check.execute("PRAGMA integrity_check").fetchone()[0]
+            finally:  # a damaged file raises here: still close it
+                check.close()
             if verdict != "ok":
                 raise SystemExit(f"The database in the archive failed its check ({verdict}). Nothing was changed.")
             os.makedirs(os.path.join(new, "photos"), exist_ok=True)  # an archive without photos means none
@@ -213,7 +217,7 @@ if __name__ == "__main__":
             raise SystemExit("Usage: python -m app.backup restore FILE")
         restore(data_dir, sys.argv[2])
     else:
-        keep = int(sys.argv[1]) if len(sys.argv) > 1 else 14
+        keep = int(sys.argv[1]) if len(sys.argv) > 1 else 2
         if keep < 1:
             raise SystemExit("KEEP must be a number of 1 or more.")
         print(make_backup(data_dir, keep))

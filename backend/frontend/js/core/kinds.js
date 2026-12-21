@@ -62,5 +62,5 @@ export const AMOUNTS = ["few", "some", "lots"];
 
 // A key the page doesn't know (a newer server) is shown as it is.
 export function kindLabel(key) {
-  return LABELS[key] ?? key;
+  return Object.hasOwn(LABELS, key) ? LABELS[key] : key; // own keys only: "toString" is just text
 }

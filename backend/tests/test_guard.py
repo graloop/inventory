@@ -126,8 +126,46 @@ def test_home_address_has_no_connector(client, public_host, path):
 
 def test_without_mcp_host_everything_is_home(client, settings_changed):
     settings_changed.mcp_host = ""
-    assert client.get("/api/boards", headers=on(PUBLIC)).status_code == 200
-    assert client.get("/mcp", headers=on(PUBLIC)).status_code == 404
+    assert client.get("/api/boards", headers=on("192.168.1.50:8040")).status_code == 200
+    assert client.get("/mcp", headers=on("192.168.1.50:8040")).status_code == 404
+    # ...and a name that isn't a home one is refused: it is no longer the connector's, so it's a stranger.
+    assert client.get("/api/boards", headers=on(PUBLIC)).status_code == 404
+
+
+@pytest.mark.parametrize(
+    "host", ["192.168.1.50:8040", "[fd00::5]:8040", "localhost:8000", "homeserver:8040", "nas.local", "srv.home.arpa"]
+)
+def test_home_names_reach_the_page(client, host):
+    assert client.get("/api/boards", headers=on(host)).status_code == 200
+
+
+def test_dns_rebinding_names_are_refused(client):
+    # A page from elsewhere that pointed its own name at the server: its requests carry that name.
+    for host in ["attacker.example", "evil.com:8040", ""]:
+        response = client.get("/api/boards", headers=on(host))
+        assert (response.status_code, response.text) == (404, "Not found"), host
+
+
+def test_the_app_url_name_reaches_the_page(client, settings_changed):
+    assert client.get("/api/boards", headers=on("inventory.graloop.com")).status_code == 404
+    settings_changed.app_url = "https://Inventory.Graloop.com/"
+    assert client.get("/api/boards", headers=on("inventory.graloop.com")).status_code == 200
+
+
+def test_changes_from_another_site_are_refused(client, settings_changed):
+    home = {"host": "192.168.1.50:8040"}
+    made = client.post("/api/devices", headers={**home, "origin": "http://192.168.1.50:8040"}, json={"name": "A"})
+    assert made.status_code == 201  # the page itself
+    assert client.post("/api/devices", headers=home, json={"name": "B"}).status_code == 201  # no Origin: curl, scripts
+    for origin in ["https://evil.example", "null", "http://192.168.1.51:8040"]:
+        sent = client.post("/api/devices", headers={**home, "origin": origin}, json={"name": "C"})
+        assert sent.status_code == 404, origin
+    # Reading is left alone (a page elsewhere can't see the answer anyway), and the page behind the proxy works.
+    assert client.get("/api/devices", headers={**home, "origin": "https://evil.example"}).status_code == 200
+    settings_changed.app_url = "https://inventory.graloop.com"
+    proxied = {"host": "192.168.1.50:8040", "origin": "https://inventory.graloop.com"}
+    assert client.post("/api/devices", headers=proxied, json={"name": "D"}).status_code == 201
+    assert [d["name"] for d in client.get("/api/devices").json()] == ["A", "B", "D"]
 
 
 def test_settings_tidy_the_hostname():

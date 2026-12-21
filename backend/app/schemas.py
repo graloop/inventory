@@ -8,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .kinds import AMOUNTS, PART_KINDS, SUPPLY_KINDS
 
+MAX_COUNT = 1_000_000  # more than any bag holds; a bigger number is a typo (and too big for SQLite)
+
 
 def tidy_text(value):
     """Extra spaces and empty strings out: an empty field is no value."""
@@ -184,8 +186,8 @@ class PartCreate(BaseModel):
     part_number: str | None = Field(default=None, max_length=100)
     kind: Literal[PART_KINDS] = "other"
     description: str | None = Field(default=None, max_length=200)
-    qty: int = Field(default=1, ge=1)
-    qty_used: int = Field(default=0, ge=0)
+    qty: int = Field(default=1, ge=1, le=MAX_COUNT)
+    qty_used: int = Field(default=0, ge=0, le=MAX_COUNT)
     needs_review: bool = False
     photo_id: int | None = None
 
@@ -200,8 +202,8 @@ class PartUpdate(BaseModel):
     part_number: str | None = Field(default=None, max_length=100)
     kind: Literal[PART_KINDS] | None = None
     description: str | None = Field(default=None, max_length=200)
-    qty: int | None = Field(default=None, ge=1)
-    qty_used: int | None = Field(default=None, ge=0)
+    qty: int | None = Field(default=None, ge=1, le=MAX_COUNT)
+    qty_used: int | None = Field(default=None, ge=0, le=MAX_COUNT)
     needs_review: bool | None = None
     photo_id: int | None = None
 
@@ -214,7 +216,7 @@ class PartUpdate(BaseModel):
 class SupplyCreate(BaseModel):
     kind: Literal[SUPPLY_KINDS] = "other"
     spec: str | None = Field(default=None, max_length=200)  # empty: not read yet
-    qty: int | None = Field(default=None, ge=0)
+    qty: int | None = Field(default=None, ge=0, le=MAX_COUNT)
     amount: Literal[AMOUNTS] | None = None
     bag_id: int | None = None
     notes: str | None = None
@@ -226,7 +228,7 @@ class SupplyCreate(BaseModel):
 class SupplyUpdate(BaseModel):
     kind: Literal[SUPPLY_KINDS] | None = None
     spec: str | None = Field(default=None, max_length=200)
-    qty: int | None = Field(default=None, ge=0)
+    qty: int | None = Field(default=None, ge=0, le=MAX_COUNT)
     amount: Literal[AMOUNTS] | None = None
     bag_id: int | None = None
     notes: str | None = None
