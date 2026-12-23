@@ -49,7 +49,7 @@ def get_db():
 def add_missing_columns() -> None:
     """Tiny forward-only migration, so a new version keeps the data already on
     the server: create_all() never alters existing tables, so add any *nullable*
-    column a model gained since the table was created."""
+    column a model gained since the table was created, with its foreign key."""
     inspector = inspect(engine)
     with engine.begin() as conn:
         for table in Base.metadata.sorted_tables:
@@ -60,4 +60,7 @@ def add_missing_columns() -> None:
                 if column.name in existing or not column.nullable:
                     continue
                 col_type = column.type.compile(dialect=engine.dialect)
+                for key in column.foreign_keys:  # or a deleted bag would stay in the new column
+                    col_type += f" REFERENCES {key.column.table.name} ({key.column.name})"
+                    col_type += f" ON DELETE {key.ondelete}" if key.ondelete else ""
                 conn.execute(text(f"ALTER TABLE {table.name} ADD COLUMN {column.name} {col_type}"))

@@ -6,10 +6,11 @@ from pathlib import Path
 
 import pytest
 from PIL import Image
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app import models, storage
-from app.database import SessionLocal
+from app.database import SessionLocal, add_missing_columns, engine
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -100,3 +101,24 @@ def test_thumbnail_is_at_most_480px():
     assert thumb.format == "JPEG"
     assert max(thumb.size) == 480
     assert max(Image.open(io.BytesIO(storage.as_jpeg(name))).size) == 1200
+
+
+def test_a_column_added_by_an_upgrade_keeps_its_foreign_key(db):
+    # The parts table as an older version would have made it, before a part had a photo.
+    with engine.begin() as conn:
+        conn.execute(text("CREATE TABLE older AS SELECT * FROM parts"))
+        conn.execute(text("ALTER TABLE older DROP COLUMN photo_id"))
+        conn.execute(text("DROP TABLE parts"))
+        conn.execute(text("ALTER TABLE older RENAME TO parts"))
+    add_missing_columns()
+
+    photo = models.Photo(file_name="a.jpg", sha256="a" * 64, width=1, height=1)
+    db.add(photo)
+    db.flush()
+    db.execute(text("INSERT INTO parts (id, photo_id) VALUES (1, :photo)"), {"photo": photo.id})
+    db.commit()
+    db.delete(photo)
+    db.commit()
+    assert db.execute(text("SELECT id, photo_id FROM parts")).all() == [(1, None)]
+    with pytest.raises(IntegrityError):  # and a photo that doesn't exist is refused
+        db.execute(text("UPDATE parts SET photo_id = 99"))
