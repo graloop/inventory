@@ -127,15 +127,17 @@ def test_an_untouched_add_part_form_adds_nothing(client, page):
 
 def test_two_quick_edits_in_one_part_row_are_both_saved(client, page):
     board = client.post("/api/boards", data={"name": "PSU"}).json()["board"]["id"]
-    part = client.post(f"/api/boards/{board}/parts", json={"marking": "old"}).json()["id"]
+    client.post(f"/api/boards/{board}/parts", json={"marking": "old"})
     page.goto(f"/board/{board}")
     row = page.locator("fieldset", has_text="Part 1")
     row.get_by_label("Marking").fill("A4988")
     row.get_by_label("Part number").fill("A4988SETTR")  # leaving Marking sends its save
     row.get_by_label("Description").focus()  # leaving Part number sends the second
-    page.wait_for_function(
-        "async (id) => (await (await fetch(`/api/parts?q=a4988settr`)).json()).length === 1", arg=part
-    )
+    # Asked again until it's there: wait_for_function takes an async function's first answer, even a "no".
+    for _ in range(100):
+        if client.get("/api/parts?q=a4988settr").json():
+            break
+        page.wait_for_timeout(50)
     saved = client.get(f"/api/boards/{board}").json()["parts"][0]
     assert (saved["marking"], saved["part_number"]) == ("A4988", "A4988SETTR")
     assert row.get_by_label("Part number").input_value() == "A4988SETTR"
