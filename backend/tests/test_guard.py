@@ -1,6 +1,8 @@
 # The public-host guard (app/mcp/guard.py): on the connector's public hostname
 # only the connector's paths answer; on the home address they're the ones that don't.
 
+import re
+
 import pytest
 
 from app.config import Settings, get_settings
@@ -183,6 +185,43 @@ def test_settings_say_what_is_missing():
     assert Settings(mcp_enabled=True, mcp_host=PUBLIC, mcp_password_hash=hash_password("x")).mcp_problem() is None
 
 
+# A hash made before the fields were separated by ":" (password "an old fake password").
+OLD_HASH = "scrypt$16384$8$1$ZmFrZSBzYWx0IDEyMzQ1Ng==$b3KkKbyQaRKxcKu8atO0lZ+cnZHXy89S6ZkYyh3ZcKg="
+
+
+def _as_compose_reads_it(value: str) -> str:
+    """What Docker Compose makes of an unquoted value: $name is a variable, here an unset one."""
+    return re.sub(r"\$[A-Za-z_][A-Za-z0-9_]*", "", value)
+
+
+def test_a_new_hash_survives_docker_compose_unquoted():
+    for _ in range(20):  # the salt is random
+        stored = hash_password("correct horse battery")
+        assert _as_compose_reads_it(stored) == stored
+        assert not set(stored) & set("$#'\"\\ ")  # nothing a .env file or YAML gives a meaning to
+
+
+def test_a_hash_from_before_with_dollars_still_works():
+    assert verify_password("an old fake password", OLD_HASH)
+    assert not verify_password("wrong", OLD_HASH)
+    assert Settings(mcp_enabled=True, mcp_host=PUBLIC, mcp_password_hash=OLD_HASH).mcp_problem() is None
+
+
+def test_a_damaged_hash_keeps_the_connector_off_and_says_so(settings_changed, caplog):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    new = hash_password("x")
+    for damaged in (_as_compose_reads_it(OLD_HASH), new[:-10], new.rsplit(":", 1)[0], new + ":", "scrypt:"):
+        assert "damaged" in Settings(mcp_enabled=True, mcp_host=PUBLIC, mcp_password_hash=damaged).mcp_problem()
+    settings_changed.mcp_password_hash = _as_compose_reads_it(OLD_HASH)
+    with TestClient(app) as again:
+        assert again.get("/api/health").status_code == 200
+    assert "MCP_PASSWORD_HASH is damaged" in caplog.text
+    assert "connector is on" not in caplog.text
+
+
 def test_a_wrong_setting_does_not_crash_the_app(settings_changed, caplog):
     from fastapi.testclient import TestClient
 
@@ -197,7 +236,7 @@ def test_a_wrong_setting_does_not_crash_the_app(settings_changed, caplog):
 
 def test_password_hash_round_trip():
     stored = hash_password("correct horse battery")
-    assert stored.startswith("scrypt$16384$8$1$")
+    assert stored.startswith("scrypt:16384:8:1:")
     assert verify_password("correct horse battery", stored)
     assert not verify_password("wrong", stored)
     assert not verify_password("anything", "")

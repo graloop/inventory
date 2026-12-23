@@ -127,7 +127,7 @@ password. The page itself stays home-network only. What that means for safety is
    ```
 
    Type a long password twice (at least 12 characters; nothing shows while typing). It prints
-   one line starting with `scrypt$`: that's the hash, not the password. Keep the password in your
+   one line starting with `scrypt:`: that's the hash, not the password. Keep the password in your
    password manager; you type it once in claude.ai.
 2. **Make the tunnel.** Cloudflare Zero Trust, **Networks**, **Tunnels**, **Create a tunnel**,
    **Cloudflared**, name it `inventory`. Copy the token it shows (the long text after
@@ -141,11 +141,14 @@ password. The page itself stays home-network only. What that means for safety is
 5. **Stack variables in Portainer** (Stacks, `inventory`, Editor, Environment variables):
    - `MCP_ENABLED` = `true`
    - `MCP_HOST` = `inventory-mcp.graloop.com`
-   - `MCP_PASSWORD_HASH` = the `scrypt$...` line from step 1
+   - `MCP_PASSWORD_HASH` = the whole `scrypt:...` line from step 1
    - `CLOUDFLARE_TUNNEL_TOKEN` = the token from step 2
    - `COMPOSE_PROFILES` = `tunnel` (starts the cloudflared container)
 
-   The hash contains `$` characters: put it in Portainer's **Environment variables** box, never paste it into the compose Web editor (compose would read each `$` as a variable and silently break the hash).
+   A hash made by an older version starts with `scrypt$`. It still works if it arrives whole, but
+   compose reads each `$` as a variable and drops part of the hash, even from Portainer's
+   **Environment variables** box. If the log says `MCP_PASSWORD_HASH is damaged or cut short`, make a
+   new one with step 1 (no quotes needed). A new hash signs Claude out: connect again (step 7).
 
    Then **Update the stack** with **Re-pull image and redeploy** on. In `docker logs inventory` you
    should see `Claude's connector is on at https://inventory-mcp.graloop.com/mcp`. A setting that's

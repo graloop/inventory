@@ -6,6 +6,8 @@ from functools import lru_cache
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from .mcp.passwords import is_complete_hash
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=("../.env", ".env"), extra="ignore")
@@ -47,8 +49,14 @@ class Settings(BaseSettings):
         missing = [name for name in ("MCP_HOST", "MCP_PASSWORD_HASH") if not getattr(self, name.lower())]
         if missing:
             return f"MCP_ENABLED is true but {' and '.join(missing)} is empty: the connector stays off."
-        if not self.mcp_password_hash.startswith("scrypt$"):
+        if not self.mcp_password_hash.startswith(("scrypt:", "scrypt$")):
             return "MCP_PASSWORD_HASH isn't a hash from `python -m app.mcp.hashpw`: the connector stays off."
+        if not is_complete_hash(self.mcp_password_hash):
+            # Said here, or the log would say the connector is on while it refuses the right password.
+            return (
+                "MCP_PASSWORD_HASH is damaged or cut short (Docker Compose drops the pieces after a $): the connector "
+                "stays off. Make a new one with `python -m app.mcp.hashpw` and paste the whole line."
+            )
         return None
 
 
