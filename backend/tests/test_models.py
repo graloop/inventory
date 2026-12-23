@@ -110,6 +110,7 @@ def test_a_column_added_by_an_upgrade_keeps_its_foreign_key(db):
         conn.execute(text("ALTER TABLE older DROP COLUMN photo_id"))
         conn.execute(text("DROP TABLE parts"))
         conn.execute(text("ALTER TABLE older RENAME TO parts"))
+    engine.dispose()  # as when the app starts: connections kept from other tests remember the newer table
     add_missing_columns()
 
     photo = models.Photo(file_name="a.jpg", sha256="a" * 64, width=1, height=1)
