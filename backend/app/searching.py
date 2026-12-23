@@ -1,6 +1,8 @@
 # Finding parts and supplies by words. Used by the search route and the parts list.
 
+import re
 from dataclasses import dataclass
+from functools import lru_cache
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
@@ -24,11 +26,53 @@ class Hit:
     link_path: str
 
 
+def other_numbers(word: str) -> set[str]:
+    """The singulars an English or French plural may come from, and the plurals that change the word's end
+    ("relay" is already inside "relays", but "battery" isn't inside "batteries"). Some aren't real words
+    ("chassi"): they are only looked for as the end of a word, so they find nothing."""
+    # A part number (LM358S) or a size is never a plural, nor a short word (TVS, bus, vis), IC aside.
+    if any(c.isdigit() for c in word) or (len(word) < 4 and word != "ics"):
+        return set()
+    found = set()
+    if word.endswith("s") and not word.endswith("ss"):
+        found.add(word[:-1])  # resistors, résistances
+    if word.endswith(("ches", "shes", "sses", "ses", "xes", "zes")):
+        found.add(word[:-2])  # switches, boxes
+    if word.endswith("ies"):
+        found.add(word[:-3] + "y")  # batteries
+    if word.endswith(("aux", "eux", "oux")):
+        found.add(word[:-1])  # tuyaux
+    if word.endswith("aux"):
+        found.add(word[:-3] + "al")  # cristaux
+    if word.endswith("al"):
+        found.add(word[:-2] + "aux")
+    if re.search("[^aeiou]y$", word):
+        found.add(word[:-1] + "ies")
+    return found
+
+
+_LETTER = r"[^\W\d_]"
+
+
+@lru_cache(maxsize=256)
+def _other_number_pattern(word: str) -> re.Pattern | None:
+    """Finds one of other_numbers() as the end of a word ("controller" in "microcontroller", but not
+    "len" in "length"), or as several whole words put together ("heatsink" for "heat sink")."""
+    found = [
+        f"{re.escape(other)}(?!{_LETTER})|(?<!{_LETTER}){' ?'.join(map(re.escape, other))}(?!{_LETTER})"
+        for other in sorted(other_numbers(word))
+    ]
+    return re.compile("|".join(found)) if found else None
+
+
 def matches(query: str, *fields: str | None) -> bool:
-    """Every word of the query is somewhere in the fields; case and accents don't count."""
+    """Every word of the query is somewhere in the fields; case, accents and singular or plural don't count."""
     text = fold(" ".join(f for f in fields if f))
     squeezed = text.replace(" ", "")  # so "5v" finds "5 V"
-    return all(word in text or word in squeezed for word in fold(query).split())
+    return all(
+        word in text or word in squeezed or ((other := _other_number_pattern(word)) and other.search(text))
+        for word in fold(query).split()
+    )
 
 
 def kind_words(kind: str) -> str:

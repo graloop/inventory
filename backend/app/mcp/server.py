@@ -113,7 +113,7 @@ def build_server() -> FastMCP:
     @server.tool(annotations=READ)
     async def find_parts(query: str, kind: str | None = None, include_used: bool = False) -> str:
         """Answers "do I have...?": the parts (on salvaged boards) and the supplies (screws, inserts, wire...)
-        that match every word of `query` (case and accents ignored, so "m3 insert" or "regulateur 5V" work).
+        that match every word of `query` (case, accents and singular or plural ignored, so "m3 inserts" or "regulateur 5V" work).
         Each line says what it is, how many are still available, which bag it is in, which board and device it
         came from, and the page link when there is one. Optional kind: a part or supply kind (motor_driver,
         screw...). Parts and supplies that are all used up are left out unless include_used is true."""

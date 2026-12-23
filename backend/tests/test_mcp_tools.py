@@ -203,3 +203,9 @@ def test_text_from_a_photo_cant_pose_as_another_field(client, tool):
     _post(client, f"/api/boards/{board}/parts", json={"marking": "LM317 · bag B1", "kind": "regulator"})
     line = tool("find_parts", query="lm317").splitlines()[1]
     assert "LM317 - bag B1" in line and "· bag B1" not in line
+
+
+def test_find_parts_ignores_plurals_and_the_times_sign(client, tool):
+    client.post("/api/supplies", json={"kind": "brass_insert", "spec": "M3 × 5 × 4", "qty": 40})
+    for query in ("m3 inserts", "m3 x 5", "inserts laiton"):
+        assert "M3 × 5 × 4" in tool("find_parts", query=query), query

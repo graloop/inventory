@@ -126,3 +126,89 @@ def test_micro_is_found_typed_as_u(client):
     client.post(f"/api/boards/{board}/parts", json={"description": "cap 47 uF", "kind": "capacitor"})
     assert [h["title"] for h in client.get("/api/search?q=10uf").json()] == ["cap 10 µF"]
     assert [h["title"] for h in client.get("/api/search?q=47µF").json()] == ["cap 47 uF"]
+
+
+def test_a_plural_finds_what_is_stored_in_the_singular(client):
+    board = _board(client)
+    for part in (
+        {"kind": "resistor", "description": "10k 1%"},
+        {"kind": "microcontroller", "marking": "ATmega328P"},
+        {"kind": "crystal", "description": "16 MHz"},
+        {"kind": "ic", "marking": "NE555"},
+        {"kind": "other", "description": "tactile switch"},
+        {"kind": "other", "description": "coin battery"},
+        {"kind": "other", "description": "aluminium heat sink, small"},
+    ):
+        client.post(f"/api/boards/{board}/parts", json=part)
+    _supply(client, kind="brass_insert", spec="M3 × 5 × 4", qty=40)
+    _supply(client, kind="other", spec="tuyau silicone", qty=1)
+
+    for query, title in {
+        "m3 inserts": "M3 × 5 × 4",
+        "inserts en laiton": "M3 × 5 × 4",
+        "resistors": "10k 1%",
+        "Résistances 10k": "10k 1%",
+        "controllers": "microcontroller",
+        "microcontrôleurs": "microcontroller",
+        "crystals": "16 MHz",
+        "cristaux": "16 MHz",
+        "ICs": "ic",
+        "circuits intégrés": "ic",
+        "switches": "tactile switch",
+        "batteries": "coin battery",
+        "heatsinks": "aluminium heat sink, small",
+        "tuyaux": "tuyau silicone",
+    }.items():
+        # Both searches: everything, and the parts list. (A part with no description is titled by its marking.)
+        title = {"microcontroller": "ATmega328P", "ic": "NE555"}.get(title, title)
+        assert _titles(client, query) == [title], query
+        if "M3" not in title and "tuyau" not in title:
+            assert len(client.get("/api/parts", params={"q": query}).json()) == 1, query
+
+
+def test_a_singular_finds_what_is_stored_in_the_plural():
+    for query, stored in [
+        ("insert", "M3 inserts"),
+        ("battery", "AA batteries"),
+        ("switch", "toggle switches"),
+        ("signal", "relais 2 signaux"),
+        ("tuyau", "tuyaux"),
+    ]:
+        assert searching.matches(query, stored), query
+
+
+def test_times_sign_and_x_are_the_same(client):
+    _supply(client, kind="screw", spec="M3 × 8", qty=5)
+    _supply(client, kind="screw", spec="M4 x 8", qty=5)
+    for query in ("m3 x 8", "m3x8", "M3×8", "m3 × 8 screws"):
+        assert _titles(client, query) == ["M3 × 8"], query
+    assert _titles(client, "m4 × 8") == _titles(client, "m4×8") == ["M4 x 8"]
+
+
+def test_words_that_only_look_plural_find_nothing_new():
+    for query, stored in [
+        ("lens", "length 5 mm"),
+        ("sens", "vis en laiton"),
+        ("bus", "bumper"),
+        ("tvs", "TV mainboard"),
+        ("gps", "GP 1200"),
+        ("cms", "fil 10 cm"),
+        ("vis", "video"),
+        ("brass", "bras"),
+        ("fans", "infant"),
+        ("5vs", "5 V"),
+        ("lm358s", "LM358"),
+        ("irf540ns", "IRF540N"),
+    ]:
+        assert not searching.matches(query, stored), query
+    for query, stored in [
+        ("lens", "lens"),
+        ("bus", "I2C bus"),
+        ("tvs", "TVS diode"),
+        ("vis", "Vis M3"),
+        ("brass", "brass insert"),
+        ("lm358s", "LM358S"),
+        ("sensors", "Sensor"),
+        ("relais", "Relais"),
+    ]:
+        assert searching.matches(query, stored), query
