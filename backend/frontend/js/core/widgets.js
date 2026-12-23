@@ -180,6 +180,12 @@ export function resultList(results) {
   );
 }
 
+// A save that failed: the message in `status` and, when no photo could be added, why for each file in `done`.
+export function uploadFailed(err, status, done) {
+  showStatus(status, err.message, true);
+  if (err.files) done.replaceChildren(resultList(err.files));
+}
+
 // The photos, one under the other at full width (tap one to open the original) with a delete button each.
 // target="_blank": the router leaves it to the browser.
 export function photoList(photos, onDelete) {

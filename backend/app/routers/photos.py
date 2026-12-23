@@ -7,7 +7,7 @@ import os
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, status
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -72,6 +72,13 @@ def add_photos(
     """Adds each file to the one owner given; a bad or repeated file doesn't stop the rest."""
     owner = {k: o.id for k, o in (("board_id", board), ("supply_id", supply), ("bag_id", bag)) if o is not None}
     return [_add_file(db, upload, owner) for upload in files]
+
+
+def nothing_added(results: list[FileResult]) -> JSONResponse:
+    """The refusal when a board or supply made only for its photos got none. It says what happened to each
+    file: "already saved" and "could not be saved" are not the same news."""
+    files = [r.model_dump() for r in results]
+    return JSONResponse({"detail": "No photo was added.", "files": files}, status_code=422)
 
 
 @router.post("/bags/{bag_id}/photos", response_model=list[FileResult])

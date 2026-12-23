@@ -205,8 +205,28 @@ def test_a_board_with_only_photos_is_numbered_and_unread(client):
 def test_photos_only_with_nothing_added_leaves_no_board(client):
     client.post("/api/boards", files=[photo()])
     again = client.post("/api/boards", files=[photo()])
-    message = "No photo was added: they were already saved, or aren't images."
+    message = "No photo was added."
     assert (again.status_code, again.json()["detail"]) == (422, message)
+    assert [f["status"] for f in again.json()["files"]] == ["duplicate"]
     bad = client.post("/api/boards", files=[("files", ("notes.txt", b"hello", "text/plain"))])
     assert (bad.status_code, bad.json()["detail"]) == (422, message)
+    assert bad.json()["files"] == [{"filename": "notes.txt", "status": "error", "message": "This file isn't an image."}]
     assert [b["name"] for b in client.get("/api/boards").json()] == ["#1"]
+
+
+def test_photos_only_that_fail_to_save_are_not_called_already_saved(client, monkeypatch):
+    def full_disk(data, extension):
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(storage, "save_file", full_disk)
+        full = client.post("/api/boards", files=[photo()])
+    monkeypatch.setattr(storage, "MAX_UPLOAD_BYTES", 1000)
+    big = client.post("/api/boards", files=[photo()])
+    for answer, why in (
+        (full, "This file could not be saved."),
+        (big, "This file is too big (15 MB maximum)."),
+    ):
+        assert (answer.status_code, answer.json()["detail"]) == (422, "No photo was added.")
+        assert answer.json()["files"] == [{"filename": "fake-board.jpg", "status": "error", "message": why}]
+    assert client.get("/api/boards").json() == []

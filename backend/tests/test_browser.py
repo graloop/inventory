@@ -12,8 +12,9 @@ import uvicorn
 
 sync_api = pytest.importorskip("playwright.sync_api")
 
+from app import storage  # noqa: E402
 from app.main import app  # noqa: E402
-from tests.test_boards import photo  # noqa: E402
+from tests.test_boards import FIXTURES, photo  # noqa: E402
 
 
 @pytest.fixture
@@ -119,3 +120,16 @@ def test_two_quick_edits_in_one_part_row_are_both_saved(client, page):
     saved = client.get(f"/api/boards/{board}").json()["parts"][0]
     assert (saved["marking"], saved["part_number"]) == ("A4988", "A4988SETTR")
     assert row.get_by_label("Part number").input_value() == "A4988SETTR"
+
+
+def test_transition_says_why_a_photo_was_not_added(client, page, monkeypatch):
+    def full_disk(data, extension):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(storage, "save_file", full_disk)
+    page.goto("/?unread=1")
+    page.get_by_label("Upload").set_input_files(FIXTURES / "fake-board.jpg")
+    page.get_by_role("button", name="Save photos").click()
+    page.get_by_text("fake-board.jpg: This file could not be saved.").wait_for()
+    assert page.get_by_text("No photo was added.").is_visible()
+    assert page.get_by_text("already saved").count() == 0

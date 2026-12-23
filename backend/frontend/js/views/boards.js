@@ -7,7 +7,7 @@ import { plural, t } from "../core/i18n.js";
 import { screenNumber } from "../core/router.js";
 import { kindLabel } from "../core/kinds.js";
 import { draw, el, hideStatus, showStatus } from "../core/ui.js";
-import { filesForm, inBag, photoChooser, resultList, rowLink } from "../core/widgets.js";
+import { filesForm, inBag, photoChooser, resultList, rowLink, uploadFailed } from "../core/widgets.js";
 
 // Transition: take the photos of one board and save, nothing to fill in. The board is named
 // "#12", with no device, until Claude in Chrome reads it. `saved` redraws the list.
@@ -41,7 +41,7 @@ function quickAdd(saved) {
       );
       await saved();
     } catch (err) {
-      showStatus(status, err.message, true);
+      uploadFailed(err, status, done);
     } finally {
       save.disabled = false;
     }

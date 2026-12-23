@@ -11,7 +11,7 @@ from .. import storage
 from ..database import get_db
 from ..models import Bag, Board, Device
 from ..schemas import BoardCreated, BoardDetail, BoardOut, BoardUpdate, FileResult, ReadAnswer, tidy_text
-from .photos import add_photos
+from .photos import add_photos, nothing_added
 
 router = APIRouter(prefix="/api/boards", tags=["boards"])
 
@@ -69,10 +69,10 @@ def create_board(
     db.commit()  # a named board is kept even if every photo fails: the person can add them again
     results = add_photos(db, files, board=board)
     if name is None and not any(r.status == "added" for r in results):
-        # Only photos, and none was added (all repeats or not images): an empty "#12" would sit unread for nothing.
+        # Only photos, and none was added (repeats, or errors): an empty "#12" would sit unread for nothing.
         db.delete(board)
         db.commit()
-        raise HTTPException(422, "No photo was added: they were already saved, or aren't images.")
+        return nothing_added(results)
     return BoardCreated(board=board, files=results)
 
 

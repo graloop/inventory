@@ -82,6 +82,7 @@ def test_every_server_message_has_french():
     messages = re.findall(r'FileRejected\("([^"]+)"\)', source)
     messages += re.findall(r'HTTPException\(\s*(?:status\.HTTP_\w+|\d+),\s*"([^"]+)"', source)
     messages += re.findall(r'\bmessage="([^"]+)"', source)  # what an upload says about one file
+    messages += re.findall(r'"detail": "([^"]+)", "files"', source)  # an upload with no photo added
     assert len(messages) > 10
     missing = {m for m in messages if not french_has(m)}
     assert not missing

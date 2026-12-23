@@ -50,9 +50,11 @@ async function send(path, options) {
   }
   if (!res.ok) {
     let detail = res.statusText;
+    let files;
     try {
       const body = await res.json();
       detail = body.detail || detail;
+      files = body.files;
     } catch (_) {
       if (res.status >= 500)
         detail = t("The server didn't answer (error {status}). Try again in a minute.", { status: res.status });
@@ -62,6 +64,7 @@ async function send(path, options) {
     if (typeof detail !== "string") detail = detail.map((d) => d.msg.replace(/^Value error, /, "")).join("; ");
     const error = new Error(t(detail));
     error.status = res.status;
+    error.files = files; // a refused upload: what happened to each file (uploadFailed in widgets.js)
     throw error;
   }
   if (res.status === 204) return null;
