@@ -106,6 +106,25 @@ def test_a_new_part_with_only_a_description_is_added(client, page):
     assert [p["description"] for p in client.get(f"/api/boards/{board}").json()["parts"]] == ["big cap"]
 
 
+def test_a_new_part_with_only_a_type_and_quantity_is_added(client, page):
+    board = client.post("/api/boards", data={"name": "PSU"}).json()["board"]["id"]
+    page.goto(f"/board/{board}")
+    form = page.locator("form", has=page.get_by_role("heading", name="Add part"))
+    form.get_by_label("Type").select_option("capacitor")
+    form.get_by_label("Quantity").fill("4")
+    page.get_by_role("button", name="Save and next").click()
+    page.wait_for_url("**/?unread=1")
+    assert [(p["kind"], p["qty"]) for p in client.get(f"/api/boards/{board}").json()["parts"]] == [("capacitor", 4)]
+
+
+def test_an_untouched_add_part_form_adds_nothing(client, page):
+    board = client.post("/api/boards", data={"name": "PSU"}).json()["board"]["id"]
+    page.goto(f"/board/{board}")
+    page.get_by_role("button", name="Save and next").click()
+    page.wait_for_url("**/?unread=1")
+    assert client.get(f"/api/boards/{board}").json()["parts"] == []
+
+
 def test_two_quick_edits_in_one_part_row_are_both_saved(client, page):
     board = client.post("/api/boards", data={"name": "PSU"}).json()["board"]["id"]
     part = client.post(f"/api/boards/{board}/parts", json={"marking": "old"}).json()["id"]

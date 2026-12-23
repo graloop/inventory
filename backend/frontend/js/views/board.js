@@ -12,6 +12,8 @@ import { draw, el, hideStatus, showStatus, twoClickButton } from "../core/ui.js"
 import { bagPicker, checkField, devicePicker, field, photoSection, readingBox, select } from "../core/widgets.js";
 
 const TEXT_FIELDS = { designator: "20", marking: "100", part_number: "100", description: "200" };
+// The other boxes of an Add part form nobody touched.
+const BLANK_PART = { kind: "other", qty: 1, qty_used: 0, needs_review: false };
 
 // The boxes of one part (a row, or the Add part form): what it needs to show, read and fill them.
 function partFields() {
@@ -48,7 +50,7 @@ function partFields() {
       element.classList.toggle("review", part.needs_review);
     } else inputs[name].value = part[name] === null || part[name] === undefined ? "" : String(part[name]);
   }
-  function fill(part = { kind: "other", qty: 1, qty_used: 0, needs_review: false }) {
+  function fill(part = BLANK_PART) {
     for (const name of Object.keys(inputs)) fillOne(name, part);
   }
   // What the server takes for a whole part.
@@ -253,11 +255,12 @@ export async function render(container, { id }) {
         fail(t("Part {n}", { n: row.n }), err);
       }
     }
-    // Anything typed in its text boxes is a part to add, even only a description.
-    if (Object.keys(TEXT_FIELDS).some((key) => newPart.inputs[key].value.trim())) {
+    // Anything filled in is a part to add, even only a description, or a type and a quantity.
+    const typed = newPart.read();
+    if (Object.keys(typed).some((key) => (key in BLANK_PART ? typed[key] !== BLANK_PART[key] : typed[key].trim()))) {
       try {
         needNumbers(newPart); // same refusal as a row: an empty box would be saved as 1 or 0
-        await createPart(newPart.read());
+        await createPart(typed);
       } catch (err) {
         fail(t("Add part"), err);
       }
