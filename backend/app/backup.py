@@ -29,6 +29,9 @@ BACKUPS = "backups"
 # Only these names are ever counted or deleted: a copy you made by hand
 # (inventory-before-upgrade.tar.gz) or a leftover .part file is left alone.
 DATED = re.compile(r"inventory-\d{4}-\d{2}-\d{2}\.tar\.gz")
+# What SQLite may leave next to the database after a crash. They belong to that very file: without
+# them it is half-written, and next to another database they would be written into it.
+SIDE_FILES = ("inventory.db-journal", "inventory.db-wal", "inventory.db-shm")
 
 
 def _write_archive(data_dir: str, final: str) -> None:
@@ -69,12 +72,13 @@ def _write_archive(data_dir: str, final: str) -> None:
 
 
 def _write_raw_archive(data_dir: str, final: str) -> None:
-    """The files as they are (database, its -wal/-shm, photos/), for a database too damaged to
-    copy with SQLite's backup API, or missing: restoring is the very time this is likely."""
+    """The files as they are (database, its side files, photos/), for a database too damaged to copy
+    with SQLite's backup API, cut off in the middle of a write, or missing: restoring is the very
+    time this is likely."""
     partial = final + ".part"
     try:
         with tarfile.open(partial, "w:gz") as archive:
-            for name in ("inventory.db", "inventory.db-wal", "inventory.db-shm", "photos"):
+            for name in ("inventory.db", *SIDE_FILES, "photos"):
                 if os.path.exists(os.path.join(data_dir, name)):
                     archive.add(os.path.join(data_dir, name), arcname=name)
         with tarfile.open(partial) as archive:  # reads back, like the other kind
@@ -138,7 +142,7 @@ def restore(data_dir: str, file: str, say=print, now: datetime.datetime | None =
 
     live_db = os.path.join(data_dir, "inventory.db")
     photos = os.path.join(data_dir, "photos")
-    live = [live_db, live_db + "-wal", live_db + "-shm", photos]
+    live = [live_db, *(os.path.join(data_dir, name) for name in SIDE_FILES), photos]
     work = tempfile.mkdtemp(prefix=".restore-", dir=data_dir)  # a fresh name each time, so a leftover never collides
     keep_work = False
     try:
@@ -150,7 +154,9 @@ def restore(data_dir: str, file: str, say=print, now: datetime.datetime | None =
                 raise SystemExit(
                     "The archive has no inventory.db, so it isn't an Inventory backup. Nothing was changed."
                 )
-            check = sqlite3.connect(f"{pathlib.Path(db).as_uri()}?mode=ro", uri=True)
+            # Not read-only: files saved as they were after a crash hold a side file too, and opening the
+            # database is what makes SQLite finish it (undo the half-written change). Only this copy changes.
+            check = sqlite3.connect(db)
             try:
                 verdict = check.execute("PRAGMA integrity_check").fetchone()[0]
             finally:  # a damaged file raises here: still close it
@@ -169,7 +175,10 @@ def restore(data_dir: str, file: str, say=print, now: datetime.datetime | None =
                     _write_archive(data_dir, saved)
                 except (SystemExit, sqlite3.Error):
                     _write_raw_archive(data_dir, saved)
-                    say("3. The current database looked damaged or was missing, so the files were saved as they are")
+                    say(
+                        "3. The current database looked damaged, was cut off in the middle of a write or was "
+                        "missing, so the files were saved as they are"
+                    )
                 say(f"3. Saved the current data as {saved} (keep it until you're sure; delete it by hand)")
             else:
                 say("3. There was no previous data, so nothing to save first")

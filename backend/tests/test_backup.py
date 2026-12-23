@@ -3,6 +3,7 @@
 
 import datetime
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -11,7 +12,7 @@ import textwrap
 
 import pytest
 
-from app.backup import make_backup, restore
+from app.backup import _write_raw_archive, make_backup, restore
 from app.config import get_settings
 from tests.test_boards import FIXTURES, photo
 
@@ -261,3 +262,70 @@ def test_failed_archive_leaves_no_part_file(tmp_path):
 
         _write_archive(data_dir, final)
     assert not list((tmp_path / "backups").rglob("*.part"))
+
+
+def _crashed_copy(tmp_path, folder, journal_mode, *statements):
+    """`folder` as a crash would leave it: copied while a connection still has `statements` in flight."""
+    running = tmp_path / "running"
+    running.mkdir()
+    db = sqlite3.connect(running / "inventory.db", isolation_level=None)
+    db.execute(f"PRAGMA journal_mode={journal_mode}")
+    db.execute("CREATE TABLE note (text TEXT)")
+    db.execute("CREATE TABLE filler (x TEXT)")
+    db.execute("INSERT INTO note VALUES ('live')")
+    db.execute("BEGIN")
+    db.executemany("INSERT INTO filler VALUES (?)", [("a" * 500,)] * 500)
+    db.execute("COMMIT")
+    db.execute("PRAGMA cache_size=5")  # so a big change reaches the file before it is committed
+    for statement in statements:
+        db.execute(statement)
+    folder.mkdir(exist_ok=True)
+    for name in os.listdir(running):
+        shutil.copy(running / name, folder)
+    db.close()
+
+
+HALF_WRITTEN = ("BEGIN", "UPDATE note SET text = 'half'", "UPDATE filler SET x = replace(x, 'a', 'b')")
+
+
+def _healthy(folder, note):
+    db = sqlite3.connect(folder / "inventory.db")
+    assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+    assert db.execute("SELECT text FROM note").fetchall() == [(note,)]
+    filler = db.execute("SELECT count(*), sum(x LIKE 'b%') FROM filler").fetchone()
+    db.close()
+    assert os.listdir(folder / "photos") == []
+    assert not [n for n in os.listdir(folder) if n.startswith("inventory.db-")]
+    return filler
+
+
+def test_restore_after_a_crash_in_the_middle_of_a_write(tmp_path):
+    good, folder = tmp_path / "good", tmp_path / "data"
+    good.mkdir()
+    db = sqlite3.connect(good / "inventory.db")
+    with db:
+        db.execute("CREATE TABLE note (text TEXT)")
+        db.execute("CREATE TABLE filler (x TEXT)")
+        db.execute("INSERT INTO note VALUES ('backup')")
+        db.executemany("INSERT INTO filler VALUES (?)", [("c" * 700,)] * 900)
+    db.close()
+    archive = make_backup(str(good))
+    _crashed_copy(tmp_path, folder, "DELETE", *HALF_WRITTEN)
+    assert (folder / "inventory.db-journal").stat().st_size > 0
+
+    restore(str(folder), archive)
+    assert _healthy(folder, "backup")[0] == 900  # the old journal was not written into it
+
+    # Nothing was lost either: the crashed database is in the safety copy, with the journal that repairs it.
+    (saved,) = os.listdir(folder / "backups")
+    restore(str(folder), saved)
+    assert _healthy(folder, "live") == (500, 0)
+
+
+def test_files_saved_as_they_are_keep_what_was_only_in_the_wal(tmp_path):
+    crashed, folder = tmp_path / "crashed", tmp_path / "data"
+    _crashed_copy(tmp_path, crashed, "WAL", "UPDATE note SET text = 'only in the wal'")
+    folder.mkdir()
+    _write_raw_archive(str(crashed), str(tmp_path / "raw.tar.gz"))
+    restore(str(folder), str(tmp_path / "raw.tar.gz"))
+    assert _healthy(folder, "only in the wal") == (500, 0)
