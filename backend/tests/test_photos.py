@@ -8,6 +8,7 @@ from PIL import Image
 
 from app import models, storage
 from app.database import SessionLocal
+from tests.conftest import MCP_HOST
 from tests.test_boards import photo
 
 
@@ -57,6 +58,27 @@ def test_every_photo_answer_is_checked_again_each_time(client):
         photo_id = _board_photo(client, name)
         for query in ("", "?size=small"):
             assert client.get(f"/api/photos/{photo_id}{query}").headers["cache-control"] == CACHE
+
+
+def test_a_photo_the_browser_already_has_is_not_sent_again(client):
+    for name in ("fake-board.jpg", "fake-board.heic"):
+        photo_id = _board_photo(client, name)
+        for query in ("", "?size=small"):
+            url = f"/api/photos/{photo_id}{query}"
+            first = client.get(url)
+            for sent in (first.headers["etag"], f'W/"other", W/{first.headers["etag"]}'):
+                again = client.get(url, headers={"If-None-Match": sent})
+                assert (again.status_code, again.content) == (304, b"")
+                assert again.headers["cache-control"] == CACHE  # still asked again the next time
+                assert again.headers["etag"] == first.headers["etag"]
+            changed = client.get(url, headers={"If-None-Match": '"another"'})
+            assert (changed.status_code, changed.content) == (200, first.content)
+
+    # Knowing the ETag opens nothing: not on the public host, not once the photo is deleted.
+    known = {"If-None-Match": first.headers["etag"]}
+    assert client.get(url, headers={**known, "Host": MCP_HOST}).status_code == 404
+    client.delete(f"/api/photos/{photo_id}")
+    assert client.get(url, headers=known).status_code == 404
 
 
 def test_the_smaller_copies_are_made_once_and_kept_on_disk(client, monkeypatch):

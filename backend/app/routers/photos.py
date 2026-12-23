@@ -6,11 +6,12 @@ import hashlib
 import os
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, status
+from fastapi.responses import FileResponse, Response
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
+from starlette.staticfiles import NotModifiedResponse
 
 from .. import storage
 from ..database import get_db
@@ -20,7 +21,7 @@ from ..schemas import FileResult
 router = APIRouter(prefix="/api", tags=["photos"])
 
 SMALL_SIDE = 480  # px, the longest side of ?size=small
-# The browser asks again each time; FileResponse's ETag makes that a cheap 304. Not cached "for good":
+# The browser asks again each time; the ETag makes that a cheap 304 (_photo_file). Not cached "for good":
 # restoring an older backup can hand an old id to a new photo.
 REVALIDATE = {"Cache-Control": "private, no-cache"}
 
@@ -88,18 +89,23 @@ def _get_or_404(db: Session, photo_id: int) -> Photo:
     return photo
 
 
+def _photo_file(request: Request, path: str, media_type: str) -> Response:
+    """The file, or a 304 with no picture in it when the browser's copy (the ETag it sends) is still the right one."""
+    # os.stat here: a file that's gone is a 404 now, not a 500 while sending. It also gives the ETag.
+    response = FileResponse(path, media_type=media_type, headers=REVALIDATE, stat_result=os.stat(path))
+    kept = [tag.strip().removeprefix("W/") for tag in request.headers.get("if-none-match", "").split(",")]
+    return NotModifiedResponse(response.headers) if response.headers["etag"] in kept else response
+
+
 @router.get("/photos/{photo_id}")
-def get_photo(photo_id: int, size: Literal["small"] | None = None, db: Session = Depends(get_db)):
+def get_photo(photo_id: int, request: Request, size: Literal["small"] | None = None, db: Session = Depends(get_db)):
     photo = _get_or_404(db, photo_id)
     extension = photo.file_name[photo.file_name.rfind(".") :]
     try:
         if size == "small" or extension == ".heic":  # browsers can't show HEIC
             path = storage.jpeg_copy_path(photo.file_name, SMALL_SIDE if size else None)
-            return FileResponse(path, media_type="image/jpeg", headers=REVALIDATE)
-        path = storage.file_path(photo.file_name)
-        if not os.path.exists(path):  # FileResponse would only find out while sending: a 500
-            raise FileNotFoundError(path)
-        return FileResponse(path, media_type=storage.MEDIA_TYPES[extension], headers=REVALIDATE)
+            return _photo_file(request, path, "image/jpeg")
+        return _photo_file(request, storage.file_path(photo.file_name), storage.MEDIA_TYPES[extension])
     except FileNotFoundError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Photo not found.") from None
 
