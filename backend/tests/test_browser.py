@@ -167,3 +167,23 @@ def test_the_second_click_is_asked_in_the_buttons_name_too(client, page):
         asked.wait_for(state="detached")
     left = client.get(f"/api/boards/{board}").json()
     assert (left["photos"], left["parts"]) == ([], [])
+
+
+def test_a_blank_supply_is_not_saved(client, page):
+    client.post("/api/boards", files=[photo()])
+    page.goto("/add?supply=1")
+    page.get_by_role("button", name="Save supply").click()
+    page.get_by_text("A supply needs a spec or a photo.").wait_for()
+    assert client.get("/api/supplies").json() == []
+
+    page.get_by_label("Upload").set_input_files(FIXTURES / "fake-board.jpg")  # already saved, with the board
+    page.get_by_role("button", name="Save supply").click()
+    page.get_by_text("fake-board.jpg: Already saved, skipped").wait_for()
+    assert client.get("/api/supplies").json() == []
+
+    page.get_by_role("button", name="Clear photos").click()
+    page.get_by_label("Upload").set_input_files(FIXTURES / "fake-board.png")
+    page.get_by_role("button", name="Save supply").click()
+    page.get_by_role("link", name="Open the supply").wait_for()
+    (supply,) = client.get("/api/supplies").json()
+    assert (supply["unread"], len(supply["photos"])) == (True, 1)

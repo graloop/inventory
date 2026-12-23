@@ -84,6 +84,7 @@ export const FR = {
   Amount: "Quantité",
   "No amount": "Aucune quantité",
   "Save supply": "Enregistrer la fourniture",
+  "A supply needs a spec or a photo.": "Une fourniture a besoin d'une description ou d'une photo.",
   Notes: "Notes",
 
   // Board

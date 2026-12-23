@@ -7,6 +7,7 @@ import pytest
 
 from app import models, storage
 from app.database import SessionLocal
+from tests.test_boards import photo
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -99,3 +100,25 @@ def test_a_read_supply_keeps_its_spec(client):
 
 def test_an_absurd_count_is_refused_not_a_crash(client):
     assert client.post("/api/supplies", json={"kind": "screw", "spec": "M3", "qty": 10**30}).status_code == 422
+
+
+def test_a_new_supply_with_no_spec_and_no_photo_added_is_not_kept(client):
+    board = client.post("/api/boards", files=[photo()]).json()["board"]["id"]  # the same photo, already saved
+
+    def send(supply, address="photos?new=1", name="fake-board.jpg"):
+        return client.post(f"/api/supplies/{supply['id']}/{address}", files=[photo(name)])
+
+    refused = send(client.post("/api/supplies", json={}).json())
+    assert (refused.status_code, refused.json()["detail"]) == (422, "No photo was added.")
+    assert [f["status"] for f in refused.json()["files"]] == ["duplicate"]
+    assert client.get("/api/supplies").json() == []
+
+    # One with a spec, one whose photo was added, and one that was already there are all kept.
+    for supply, address, name in (
+        ({"spec": "M3 x 8", "qty": 5}, "photos?new=1", "fake-board.jpg"),
+        ({}, "photos?new=1", "fake-board.png"),
+        ({}, "photos", "fake-board.jpg"),
+    ):
+        assert send(client.post("/api/supplies", json=supply).json(), address, name).status_code == 200
+    assert len(client.get("/api/supplies").json()) == 3
+    assert client.get(f"/api/boards/{board}").json()["photos"]

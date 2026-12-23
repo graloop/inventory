@@ -7,7 +7,16 @@ import { t } from "../core/i18n.js";
 import { AMOUNTS, SUPPLY_KINDS, kindLabel } from "../core/kinds.js";
 import { screenNumber } from "../core/router.js";
 import { draw, el, hideStatus, showStatus } from "../core/ui.js";
-import { bagPicker, devicePicker, field, filesForm, photoChooser, resultList, select } from "../core/widgets.js";
+import {
+  bagPicker,
+  devicePicker,
+  field,
+  filesForm,
+  photoChooser,
+  resultList,
+  select,
+  uploadFailed,
+} from "../core/widgets.js";
 
 // Shows what the save did, under the form: the per-file list, and where to go next.
 function showDone(done, title, href, openText, results) {
@@ -87,6 +96,8 @@ function supplyForm({ bags }, done, status) {
     done.replaceChildren();
     save.disabled = true; // a second tap while the first is on its way would save a second one
     try {
+      // With neither, it would wait to be read forever: there is nothing to read.
+      if (!spec.value.trim() && !photos.files.length) throw new Error(t("A supply needs a spec or a photo."));
       const made = await api(
         "/api/supplies",
         json("POST", {
@@ -97,10 +108,14 @@ function supplyForm({ bags }, done, status) {
           bag_id: await bag.value(),
         }),
       );
-      // The supply is saved; a photo that fails is told below it, and can be added again on its page.
+      // The supply is saved; a photo that fails is told below it, and can be added again on its page. Only a
+      // supply with no spec and no photo added isn't kept (err.files says why for each photo).
       const results = photos.files.length
-        ? await api(`/api/supplies/${made.id}/photos`, { method: "POST", body: filesForm(photos.files) }).catch(
-            (err) => [{ filename: t("Photos"), status: "error", message: err.message }],
+        ? await api(`/api/supplies/${made.id}/photos?new=1`, { method: "POST", body: filesForm(photos.files) }).catch(
+            (err) => {
+              if (err.files) throw err;
+              return [{ filename: t("Photos"), status: "error", message: err.message }];
+            },
           )
         : [];
       showDone(done, t("Saved"), `/supply/${made.id}`, t("Open the supply"), results);
@@ -109,7 +124,7 @@ function supplyForm({ bags }, done, status) {
       amount.value = "";
       photos.clear();
     } catch (err) {
-      showStatus(status, err.message, true);
+      uploadFailed(err, status, done);
     } finally {
       save.disabled = false;
     }

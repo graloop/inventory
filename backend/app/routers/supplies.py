@@ -9,7 +9,7 @@ from .. import storage
 from ..database import get_db
 from ..models import Bag, Supply
 from ..schemas import FileResult, SupplyCreate, SupplyOut, SupplyUpdate
-from .photos import add_photos
+from .photos import add_photos, nothing_added
 
 router = APIRouter(prefix="/api/supplies", tags=["supplies"])
 
@@ -96,5 +96,13 @@ def delete_supply(supply_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/{supply_id}/photos", response_model=list[FileResult])
-def add_supply_photos(supply_id: int, files: list[UploadFile], db: Session = Depends(get_db)):
-    return add_photos(db, files, supply=_get_or_404(db, supply_id))
+def add_supply_photos(supply_id: int, files: list[UploadFile], new: bool = False, db: Session = Depends(get_db)):
+    """`new`: the Add screen made this supply a moment ago, to hold these photos."""
+    supply = _get_or_404(db, supply_id)
+    results = add_photos(db, files, supply=supply)
+    if new and supply.unread and not supply.photos:
+        # Like a board with only photos: with none added, there is nothing in it to read.
+        db.delete(supply)
+        db.commit()
+        return nothing_added(results)
+    return results
