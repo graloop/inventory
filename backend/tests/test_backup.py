@@ -329,3 +329,20 @@ def test_files_saved_as_they_are_keep_what_was_only_in_the_wal(tmp_path):
     _write_raw_archive(str(crashed), str(tmp_path / "raw.tar.gz"))
     restore(str(folder), str(tmp_path / "raw.tar.gz"))
     assert _healthy(folder, "only in the wal") == (500, 0)
+
+
+def test_a_photo_deleted_during_the_backup_does_not_stop_it(tmp_path, monkeypatch):
+    data_dir = _small_data_dir(tmp_path)
+    for name in ("a.jpg", "b.jpg", "c.jpg"):
+        _with_photo(tmp_path, name, name.encode())
+    real = tarfile.TarFile.gettarinfo
+
+    def deleted_meanwhile(self, name=None, arcname=None, fileobj=None):
+        if str(name).endswith("a.jpg"):  # b.jpg goes away while a.jpg is being added
+            (tmp_path / "photos" / "b.jpg").unlink()
+        return real(self, name, arcname, fileobj)
+
+    monkeypatch.setattr(tarfile.TarFile, "gettarinfo", deleted_meanwhile)
+    with tarfile.open(make_backup(data_dir)) as archive:
+        assert archive.getnames() == ["inventory.db", "photos", "photos/a.jpg", "photos/c.jpg"]
+        assert archive.extractfile("photos/c.jpg").read() == b"c.jpg"

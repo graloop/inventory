@@ -34,6 +34,20 @@ DATED = re.compile(r"inventory-\d{4}-\d{2}-\d{2}\.tar\.gz")
 SIDE_FILES = ("inventory.db-journal", "inventory.db-wal", "inventory.db-shm")
 
 
+def _add_photos(archive: tarfile.TarFile, data_dir: str) -> None:
+    """photos/, one file at a time: one that disappears meanwhile (deleted on the page, or a smaller copy
+    still under its temporary name) is left out instead of stopping the whole backup."""
+    photos = os.path.join(data_dir, "photos")
+    if not os.path.isdir(photos):  # no photo yet: nothing to add
+        return
+    archive.add(photos, arcname="photos", recursive=False)
+    for name in sorted(os.listdir(photos)):
+        try:
+            archive.add(os.path.join(photos, name), arcname=f"photos/{name}")
+        except FileNotFoundError:
+            continue
+
+
 def _write_archive(data_dir: str, final: str) -> None:
     """Writes the database copy and photos/ into one archive at `final`."""
     db = os.path.join(data_dir, "inventory.db")
@@ -58,9 +72,7 @@ def _write_archive(data_dir: str, final: str) -> None:
 
             with tarfile.open(partial, "w:gz") as archive:
                 archive.add(copy, arcname="inventory.db")
-                photos = os.path.join(data_dir, "photos")
-                if os.path.isdir(photos):  # no photo yet: nothing to add; backups/ is never added
-                    archive.add(photos, arcname="photos")
+                _add_photos(archive, data_dir)  # backups/ is never added
         # Check the archive reads back and holds the database before it replaces a good one.
         with tarfile.open(partial) as archive:
             if "inventory.db" not in archive.getnames():
@@ -78,9 +90,10 @@ def _write_raw_archive(data_dir: str, final: str) -> None:
     partial = final + ".part"
     try:
         with tarfile.open(partial, "w:gz") as archive:
-            for name in ("inventory.db", *SIDE_FILES, "photos"):
+            for name in ("inventory.db", *SIDE_FILES):
                 if os.path.exists(os.path.join(data_dir, name)):
                     archive.add(os.path.join(data_dir, name), arcname=name)
+            _add_photos(archive, data_dir)
         with tarfile.open(partial) as archive:  # reads back, like the other kind
             archive.getnames()
         os.replace(partial, final)
