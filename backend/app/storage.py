@@ -3,6 +3,7 @@
 
 import io
 import os
+import threading
 import uuid
 from dataclasses import dataclass
 
@@ -108,16 +109,24 @@ def as_jpeg(name: str, max_side: int | None = None) -> bytes:
     return out.getvalue()
 
 
+# Opening a 48-megapixel photo takes about 400 MB, and a page of new photos asks for all of them at
+# once: the copies are made one at a time.
+_making_a_copy = threading.Lock()
+
+
 def jpeg_copy_path(name: str, max_side: int | None = None) -> str:
     """Path of the JPEG copy of a photo, made the first time it's asked for and kept
     next to the original (<name>.jpg, or <name>.small.jpg when shrunk)."""
     full, small = _derived_names(name)
     path = file_path(small if max_side else full)
     if not os.path.exists(path):
-        data = as_jpeg(name, max_side)
-        # Written under another name, then moved: a request meanwhile never sees half a file.
-        temp = f"{path}.{uuid.uuid4().hex}.tmp"
-        with open(temp, "wb") as f:
-            f.write(data)
-        os.replace(temp, path)
+        with _making_a_copy:
+            if os.path.exists(path):  # another request made it while this one waited
+                return path
+            data = as_jpeg(name, max_side)
+            # Written under another name, then moved: a request meanwhile never sees half a file.
+            temp = f"{path}.{uuid.uuid4().hex}.tmp"
+            with open(temp, "wb") as f:
+                f.write(data)
+            os.replace(temp, path)
     return path

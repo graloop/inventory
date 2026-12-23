@@ -2,6 +2,8 @@
 
 import io
 import os
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from PIL import Image
@@ -9,7 +11,7 @@ from PIL import Image
 from app import models, storage
 from app.database import SessionLocal
 from tests.conftest import MCP_HOST
-from tests.test_boards import photo
+from tests.test_boards import FIXTURES, photo
 
 
 @pytest.fixture
@@ -102,6 +104,30 @@ def test_the_smaller_copies_are_made_once_and_kept_on_disk(client, monkeypatch):
     assert len(calls) == 3  # nothing made again
     assert [r.content for r in first] == [r.content for r in second]
     assert Image.open(io.BytesIO(second[2].content)).size == (480, 360)
+
+
+def test_many_new_photos_are_opened_one_at_a_time(monkeypatch):
+    # Each big photo takes hundreds of MB while its copy is made: six at once used over 2 GB.
+    names = [storage.save_file((FIXTURES / "fake-board.jpg").read_bytes(), ".jpg") for _ in range(3)]
+    now, most, made = [], [], []
+    real = storage.as_jpeg
+
+    def watched(name, max_side):
+        now.append(name)
+        most.append(len(now))
+        time.sleep(0.05)
+        made.append(name)
+        try:
+            return real(name, max_side)
+        finally:
+            now.remove(name)
+
+    monkeypatch.setattr(storage, "as_jpeg", watched)
+    with ThreadPoolExecutor(6) as pool:  # each photo asked for twice
+        paths = list(pool.map(lambda name: storage.jpeg_copy_path(name, 480), names * 2))
+    assert max(most) == 1
+    assert sorted(made) == sorted(names)
+    assert all(os.path.exists(path) for path in paths)
 
 
 def test_deleting_a_photo_removes_its_smaller_copies(client):
