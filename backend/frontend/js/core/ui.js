@@ -50,16 +50,23 @@ export function draw(container, ...children) {
 // extension. The first click turns the button red and asks again; after 4
 // seconds without a second click it goes back to normal.
 export function twoClickButton(button, { label, confirmLabel, onConfirm }) {
+  // A button named by an aria-label ("Delete photo 2") is read by that name, never by its text: a screen
+  // reader or the Claude extension would miss the question, so the name changes with the text.
+  const name = button.getAttribute("aria-label");
+  const show = (text, spoken) => {
+    button.textContent = text;
+    if (name) button.setAttribute("aria-label", spoken);
+  };
   const reset = () => {
     clearTimeout(button.confirmTimer);
     button.classList.remove("confirming");
-    button.textContent = label;
+    show(label, name);
   };
   reset();
   button.onclick = () => {
     if (!button.classList.contains("confirming")) {
       button.classList.add("confirming");
-      button.textContent = confirmLabel;
+      show(confirmLabel, `${confirmLabel} (${name})`);
       button.confirmTimer = setTimeout(reset, 4000);
       return;
     }

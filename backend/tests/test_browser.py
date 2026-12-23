@@ -152,3 +152,18 @@ def test_transition_says_why_a_photo_was_not_added(client, page, monkeypatch):
     page.get_by_text("fake-board.jpg: This file could not be saved.").wait_for()
     assert page.get_by_text("No photo was added.").is_visible()
     assert page.get_by_text("already saved").count() == 0
+
+
+def test_the_second_click_is_asked_in_the_buttons_name_too(client, page):
+    # What a screen reader and the Claude extension go by.
+    board = client.post("/api/boards", data={"name": "PSU"}, files=[photo()]).json()["board"]["id"]
+    client.post(f"/api/boards/{board}/parts", json={"marking": "A4988"})
+    page.goto(f"/board/{board}")
+    for what in ("Delete photo 1", "Delete part 1"):
+        page.get_by_role("button", name=what, exact=True).click()
+        asked = page.get_by_role("button", name=f"Click again to delete ({what})", exact=True)
+        assert asked.inner_text() == "Click again to delete"
+        asked.click()
+        asked.wait_for(state="detached")
+    left = client.get(f"/api/boards/{board}").json()
+    assert (left["photos"], left["parts"]) == ([], [])
